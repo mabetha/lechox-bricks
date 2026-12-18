@@ -1,0 +1,77 @@
+name: Deploy to cPanel
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Stage for inspection or publish to the configured site
+        type: choice
+        options: [stage, publish]
+        default: stage
+        required: true
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        database: ['mysql:8.4', 'mariadb:10.11']
+    env:
+      TEST_IMAGE: ${{ matrix.database }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Check scripts and build deployment package
+        run: |
+          bash -n deploy/install.sh
+          bash -n deploy/publish.sh
+          bash -n deploy/upload.sh
+          for file in public/js/*.js; do node --check "$file"; done
+          python3 bin/package-cpanel.py
+          bash tests/publish.sh
+      - name: Run isolated database and HTTP tests
+        run: |
+          DB_PASSWORD=$(openssl rand -hex 32)
+          export DB_PASSWORD
+          docker compose -f compose.test.yaml up -d --build
+          docker compose -f compose.test.yaml exec -T web sh tests/run.sh
+
+  deploy:
+    needs: test
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'workflow_dispatch' || vars.CPANEL_AUTO_DEPLOY == 'true')
+    environment: production
+    concurrency:
+      group: lechox-cpanel-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: python3 bin/package-cpanel.py
+      - name: Transfer verified archive over SSH
+        env:
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          CPANEL_PORT: ${{ secrets.CPANEL_PORT || '22' }}
+          CPANEL_SSH_KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          CPANEL_KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS }}
+          MODE: ${{ inputs.mode || 'publish' }}
+        run: bash deploy/upload.sh
+      - name: Check the live site
+        if: github.event_name == 'push' || inputs.mode == 'publish'
+        run: |
+          curl --fail --silent --show-error --max-time 30 https://lechoxbricks.co.za/ -o "$RUNNER_TEMP/home"
+          grep -qi 'Lechox' "$RUNNER_TEMP/home"
+          curl --fail --silent --show-error --max-time 30 https://lechoxbricks.co.za/office/ -o "$RUNNER_TEMP/office"
+          grep -q 'Staff sign in' "$RUNNER_TEMP/office"
