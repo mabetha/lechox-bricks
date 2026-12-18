@@ -1,0 +1,39 @@
+.margin-toolbar, .report-date {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.margin-toolbar { justify-content: space-between; margin-bottom: var(--gap); }
+.margin-toolbar small { letter-spacing: .12em; }
+.margin-toolbar h2 { margin: 4px 0 0; font-size: 20px; }
+.report-date { gap: 6px; }
+.report-date input { width: auto; }
+.report-date a { padding: 9px 11px; background: white; border: 1px solid var(--line); font-size: 13px; }
+.report-date a:hover { border-color: var(--blue); }
+.margin-summary {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: var(--gap);
+  margin-bottom: 14px;
+}
+.margin-summary .metric { border-top: 3px solid #b6cadd; }
+.margin-summary .metric:nth-child(n+3) { border-top-color: var(--blue); }
+.margin-summary strong { margin-top: 6px; font-size: clamp(20px,2vw,28px); }
+.margin-summary + p { font-size: 13px; }
+.selling-cards { align-items: start; }
+.selling-cards .product-name img { width: 58px; height: 44px; }
+.selling-cards h2 { margin: 0; font-size: 16px; }
+.current-price { margin: 16px 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+.selling-cards details { border-top: 1px solid var(--line); padding-top: 6px; }
+.selling-cards summary { font-weight: 700; }
+.selling-cards form { margin-bottom: 0; }
+.selling-cards output { font-size: 13px; padding: 12px; background: var(--wash); border-left: 3px solid var(--blue); }
+@media (max-width: 1050px) {
+  .margin-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 520px) {
+  .margin-summary .metric { padding: 12px; font-size: 12px; }
+  .report-date input { flex: 1 1 150px; }
+  .report-date button { flex-grow: 1; }
+}

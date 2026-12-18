@@ -1,0 +1,19 @@
+services:
+  mysql:
+    image: ${TEST_IMAGE:-mysql:8.4}
+    environment:
+      MYSQL_DATABASE: lechox_test
+      MYSQL_USER: lechox
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    tmpfs:
+      - /var/lib/mysql
+  web:
+    build: .
+    environment:
+      DB_HOST: mysql
+      DB_NAME: lechox_test
+      DB_USER: lechox
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - .:/var/www/html:ro

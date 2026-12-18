@@ -1,0 +1,88 @@
+#purchasing {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: var(--gap);
+}
+#purchasing section { margin: 0; }
+.price-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.price-heading h2 { margin: 0; }
+.price-heading a { font-size: 12px; }
+.price-editor p { font-size: 13px; margin: 0; }
+.price-editor fieldset {
+  margin: 20px 0 0;
+  padding: 16px 0 0;
+  min-width: 0;
+  border: none;
+  border-top: 1px solid var(--line);
+}
+.price-editor legend {
+  float: left;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 0 0 10px;
+}
+.price-fields {
+  clear: both;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 14px;
+}
+.price-fields + p { margin-top: 9px; font-size: 12px; }
+.price-input {
+  display: flex;
+  min-width: 0;
+  border: 1px solid #cad6e1;
+  background: var(--wash);
+}
+.price-input:focus-within { border-color: #538bb9; outline: 3px solid #deedf9; }
+.price-input input { border: 0; outline: none; font-variant-numeric: tabular-nums; }
+.price-input span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  flex: none;
+  color: var(--blue);
+  border-left: 1px solid var(--line);
+}
+.price-input input[name$="_price"] + span {
+  order: -1;
+  border: 0;
+  border-right: 1px solid var(--line);
+}
+.price-review { border-top: 3px solid var(--blue); font-variant-numeric: tabular-nums; }
+.price-preview > div {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+.price-preview strong {
+  display: block;
+  color: var(--ink);
+  letter-spacing: -.035em;
+  font-size: 25px;
+  overflow-wrap: anywhere;
+}
+.price-preview small { letter-spacing: 0; font-weight: 500; font-size: 12px; }
+#price-status { margin: 16px 0 10px; font-size: 12px; }
+.price-review button { width: 100%; white-space: normal; }
+.price-review button:disabled { background: #e8eef4; color: #51667b; cursor: default; }
+.price-review [type="reset"] { margin-top: 6px; background: white; color: var(--blue); }
+.price-review [type="reset"]:hover { background: var(--wash); }
+@media (max-width: 1050px) {
+  #purchasing { grid-template-columns: minmax(0,1fr); }
+  .price-preview { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,175px),1fr)); gap: 12px; }
+}
+@media (max-width: 540px) {
+  .price-fields { grid-template-columns: minmax(0,1fr); }
+  .price-preview { gap: 0; }
+  .price-preview > div { padding: 10px 0; }
+}

@@ -1,0 +1,257 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/purchasing.php';
+require_once __DIR__.'/materials.php';
+require_once __DIR__.'/employees.php';
+require_once __DIR__.'/customers.php';
+require_once __DIR__.'/stock.php';
+require_once __DIR__.'/mixture-usage.php';
+
+function permitted(string $role, string $action): bool
+{
+    return match ($action) {
+        'produce', 'dispatch', 'receive' => in_array($role, ['admin', 'manager', 'supervisor'], true),
+        'customer', 'employee', 'job_role', 'order', 'cancel', 'adjust', 'pricing', 'selling', 'mixture', 'material_adjust' => in_array($role, ['admin', 'manager'], true),
+        'create', 'toggle', 'reset' => $role === 'admin',
+        default => false,
+    };
+}
+
+function field(array $data, string $key, int $max = 150): string
+{
+    $value = is_string($data[$key] ?? null) ? trim($data[$key]) : '';
+    if ($value === '' || strlen($value) > $max) {
+        throw new DomainException("Please check the $key field.");
+    }
+    return $value;
+}
+
+function passwordHash(string $password): string
+{
+    if (strlen($password) < 12 || strlen($password) > 72 || str_contains($password, "\0")) {
+        throw new DomainException('Use a password of 12–72 bytes.');
+    }
+    return password_hash($password, PASSWORD_DEFAULT);
+}
+
+function createAccount(PDO $db, string $email, string $role, string $password): void
+{
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190
+        || !in_array($role, ['admin', 'manager', 'supervisor'], true)) {
+        throw new DomainException('Check the email and role.');
+    }
+    query($db, 'INSERT INTO users(email,role,password_hash) VALUES(?,?,?)',
+        [$email, $role, passwordHash($password)]);
+}
+
+function manageAccount(PDO $db, int $actor, string $action, array $data): string
+{
+    if ($action === 'create') {
+        $email = field($data, 'email', 190);
+        $role = field($data, 'role');
+        createAccount($db, $email, $role, $data['password'] ?? '');
+        return "$email ($role)";
+    }
+    $target = query($db, 'SELECT * FROM users WHERE id=? FOR UPDATE', [(int)field($data, 'user')])->fetch();
+    if (!$target || $target['id'] == $actor) {
+        throw new DomainException('Select another account.');
+    }
+    if ($action === 'reset') {
+        query($db, 'UPDATE users SET password_hash=?,version=version+1 WHERE id=?',
+            [passwordHash($data['password'] ?? ''), $target['id']]);
+        return $target['email'];
+    }
+    query($db, 'UPDATE users SET active=NOT active,version=version+1 WHERE id=?', [$target['id']]);
+    return $target['email'] . ($target['active'] ? ' disabled' : ' enabled');
+}
+
+function decimalInput(array $data, string $key, bool $allowZero = false, int $places = 2): string
+{
+    $value = trim((string)($data[$key] ?? ''));
+    if (!preg_match("/^(?:[0-9]{1,6}(?:[.][0-9]{1,$places})?|[.][0-9]{1,$places})$/", $value)
+        || (!$allowZero && (float)$value <= 0)) {
+        $label = str_replace('_', ' ', $key);
+        throw new DomainException("Check $label. Use up to $places decimal places.");
+    }
+    return $value;
+}
+
+function quantity(array $data, bool $signed): int
+{
+    $units = filter_var($data['units'] ?? '', FILTER_VALIDATE_INT);
+    if (!$units || abs($units) > 100000000 || ($units < 0 && !$signed)) {
+        throw new DomainException('Enter a valid whole number of units.');
+    }
+    return $units;
+}
+
+function openOrder(PDO $db, array $data): array
+{
+    $order = query($db, 'SELECT * FROM orders WHERE id=? FOR UPDATE', [(int)field($data, 'order')])->fetch();
+    if (!$order || $order['cancelled'] || $order['shipped'] >= $order['units']) {
+        throw new DomainException('This order is no longer open.');
+    }
+    return $order;
+}
+
+// Row locks serialize competing dispatches. History commits with the change.
+function record(PDO $db, array $actor, string $action, array $data): ?array
+{
+    $db->beginTransaction();
+    try {
+        $user = query($db, 'SELECT id,role FROM users WHERE id=? AND active=TRUE AND version=? FOR UPDATE',
+            [$actor['id'], $actor['version']])->fetch();
+        if (!$user || !permitted($user['role'], $action)) {
+            throw new DomainException('You do not have permission for this action.');
+        }
+        $product = $units = $orderId = $bags = $price = $productionDate = null;
+        $rateId = $crusher = $sand = null;
+        $mixtureId = $mixCount = null;
+        $createdRole = null;
+        $entries = [];
+        switch ($action) {
+            case 'job_role':
+                [$note, $createdRole] = saveJobRole($db, $data);
+                break;
+
+            case 'employee':
+                $note = saveEmployee($db, $user['id'], $data);
+                break;
+
+            case 'receive':
+            case 'material_adjust':
+                $entries = materialEntry($db, $action, $data);
+                $material = array_key_first($entries);
+                $reference = field($data, $action === 'receive' ? 'reference' : 'reason');
+                $note = ucfirst($material).' '.amount($entries[$material]['change']).' '.MATERIAL_UNITS[$material].' · '.$reference;
+                break;
+
+            case 'mixture':
+                $note = field($data, 'name', 100);
+                $optional = static fn(string $key) => ($data[$key] ?? '') === '' ? null : decimalInput($data, $key);
+                $mixtureId = insertId($db, 'INSERT INTO mixtures
+                    (name,cement_kg,sand_barrows,crusher_buckets,bucket_litres,bag_kg,barrow_litres,bucket_kg,actor)
+                    VALUES(?,?,?,?,?,?,?,?,?)', [
+                        $note, decimalInput($data, 'cement_kg'), decimalInput($data, 'sand_barrows', true),
+                        decimalInput($data, 'crusher_buckets', true), decimalInput($data, 'bucket_litres'),
+                        $optional('bag_kg'), $optional('barrow_litres'), $optional('bucket_kg'), $user['id'],
+                    ]);
+                break;
+
+            case 'selling':
+                $product = field($data, 'product', 80);
+                $effective = field($data, 'effective_on', 10);
+                $date = DateTimeImmutable::createFromFormat('!Y-m-d', $effective);
+                if (!$date || $date->format('Y-m-d') !== $effective || $effective < '0001-01-01'
+                    || $effective > date('Y-m-d')) {
+                    throw new DomainException('Choose an effective date on or before today.');
+                }
+                $selling = decimalInput($data, 'selling_price');
+                if (!query($db, 'SELECT 1 FROM stock WHERE product=?', [$product])->fetchColumn()) {
+                    throw new DomainException('Choose an existing product.');
+                }
+                query($db, 'INSERT INTO selling_prices(product,price,effective_on,actor) VALUES(?,?,?,?)',
+                    [$product,$selling,$effective,$user['id']]);
+                $note = "R$selling per unit from $effective";
+                break;
+
+            case 'pricing':
+                $rateId = saveRates($db, $user['id'], $data);
+                $note = "Saved price list #$rateId";
+                break;
+
+            case 'produce':
+            case 'adjust':
+                $product = field($data, 'product', 80);
+                $units = quantity($data, $action === 'adjust');
+                $note = field($data, $action === 'adjust' ? 'reason' : 'batch');
+                if ($action === 'produce') {
+                    $productionDate = field($data, 'production_date', 10);
+                    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $productionDate);
+                    if (!$date || $date->format('Y-m-d') !== $productionDate
+                        || $productionDate < '0001-01-01' || $productionDate > date('Y-m-d')) {
+                        throw new DomainException('Choose a valid production date on or before today.');
+                    }
+                    $useRecipe = ($data['mixture_id'] ?? '') !== '';
+                    $bags = decimalInput($data, 'cement_bags', false, $useRecipe ? 6 : 2);
+                    if ($useRecipe) {
+                        $mixtureId = filter_var($data['mixture_id'], FILTER_VALIDATE_INT);
+                        $recipe = $mixtureId ? query($db, 'SELECT * FROM mixtures WHERE id=?', [$mixtureId])->fetch() : null;
+                        if (!$recipe) throw new DomainException('Select a saved mixture.');
+                        [$mixCount, $crusher, $sand] = mixtureUsage($recipe, $bags, $data);
+                    } else {
+                        $crusher = decimalInput($data, 'crusher_tonnes', true, 6);
+                        $sand = decimalInput($data, 'sand_volume', true, 6);
+                    }
+                    $rates = currentRates($db);
+                    if ($rates) {
+                        if ((string)$rates['id'] !== (string)($data['rate_id'] ?? '')) {
+                            throw new DomainException('Purchasing prices changed. Review the new rates before saving.');
+                        }
+                        $rateId = $rates['id'];
+                        $price = $rates['bag_price'];
+                    } else {
+                        $price = decimalInput($data, 'bag_price');
+                    }
+                    $entries = [
+                        'cement'=>['change'=>'-'.$bags],
+                        'crusher'=>['change'=>'-'.$crusher],
+                        'sand'=>['change'=>'-'.$sand],
+                    ];
+                }
+                changeStock($db, $product, $units);
+                break;
+
+            case 'customer':
+                $note = saveCustomer($db, $data, ($data['customer_id'] ?? '') !== '')['name'];
+                break;
+
+            case 'order':
+                $product = field($data, 'product', 80);
+                $units = quantity($data, false);
+                $customer = orderCustomer($db, $data);
+                $note = $customer['name'];
+                if (!query($db, 'SELECT 1 FROM stock WHERE product=?', [$product])->fetchColumn()) {
+                    throw new DomainException('Choose an existing product.');
+                }
+                $orderId = insertId($db, 'INSERT INTO orders(customer_id,customer,product,units) VALUES(?,?,?,?)',
+                    [$customer['id'], $note, $product, $units]);
+                break;
+
+            case 'cancel':
+            case 'dispatch':
+                $order = openOrder($db, $data);
+                $orderId = $order['id'];
+                $product = $order['product'];
+                if ($action === 'cancel') {
+                    $note = field($data, 'reason');
+                    query($db, 'UPDATE orders SET cancelled=TRUE WHERE id=?', [$orderId]);
+                    break;
+                }
+                $units = quantity($data, false);
+                if ($units > $order['units'] - $order['shipped']) {
+                    throw new DomainException('Quantity exceeds the remaining order.');
+                }
+                $note = field($data, 'reference');
+                changeStock($db, $product, -$units);
+                query($db, 'UPDATE orders SET shipped=shipped+? WHERE id=?', [$units, $orderId]);
+                break;
+
+            case 'create':
+            case 'toggle':
+            case 'reset':
+                $note = manageAccount($db, $user['id'], $action, $data);
+                break;
+        }
+        $activityId = insertId($db, 'INSERT INTO activity(actor,action,product,units,order_id,note,cement_bags,bag_price,production_date,
+            rate_id,crusher_tonnes,sand_volume,mixture_id,mix_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$user['id'], $action, $product, $units, $orderId, $note, $bags, $price, $productionDate, $rateId, $crusher, $sand,
+             $mixtureId, $mixCount]);
+        postMaterials($db, $activityId, $entries);
+        $db->commit();
+        return $createdRole;
+    } catch (Throwable $error) {
+        $db->rollBack();
+        throw $error;
+    }
+}

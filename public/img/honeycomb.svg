@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 277.128" width="240" height="277.128">
+  <defs>
+    <path id="cell" d="M0-46.188 40-23.094V23.094L0 46.188-40 23.094V-23.094Z"/>
+  </defs>
+  <g fill="#102b45" stroke="#bbdfff" stroke-opacity=".42" stroke-width="1.4">
+    <use href="#cell" x="40" fill-opacity=".65"/>
+    <use href="#cell" x="120" fill-opacity=".15"/>
+    <use href="#cell" x="200" fill-opacity=".35"/>
+    <use href="#cell" y="69.282" fill-opacity=".22"/>
+    <use href="#cell" x="80" y="69.282" fill-opacity=".05"/>
+    <use href="#cell" x="160" y="69.282" fill-opacity=".8"/>
+    <use href="#cell" x="240" y="69.282" fill-opacity=".22"/>
+    <use href="#cell" x="40" y="138.564" fill-opacity=".34"/>
+    <use href="#cell" x="120" y="138.564" fill-opacity=".5"/>
+    <use href="#cell" x="200" y="138.564" fill-opacity=".06"/>
+    <use href="#cell" y="207.846" fill-opacity=".75"/>
+    <use href="#cell" x="80" y="207.846" fill-opacity=".25"/>
+    <use href="#cell" x="160" y="207.846" fill-opacity=".12"/>
+    <use href="#cell" x="240" y="207.846" fill-opacity=".75"/>
+    <use href="#cell" x="40" y="277.128" fill-opacity=".65"/>
+    <use href="#cell" x="120" y="277.128" fill-opacity=".15"/>
+    <use href="#cell" x="200" y="277.128" fill-opacity=".35"/>
+  </g>
+</svg>

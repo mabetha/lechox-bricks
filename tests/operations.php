@@ -1,0 +1,344 @@
+<?php
+declare(strict_types=1);
+
+$root = dirname(__DIR__);
+foreach (['common','db','operations','dashboard','session','navigation'] as $file) require "$root/app/$file.php";
+$products = require "$root/app/products.php";
+function check(bool $condition, string $message): void
+{
+    if (!$condition) throw new RuntimeException($message);
+}
+function reject(callable $operation): void
+{
+    try {
+        $operation();
+    } catch (DomainException) {
+        return;
+    }
+    throw new RuntimeException('Expected rejection');
+}
+
+$db = database();
+// Only a fresh, isolated test database may receive fixtures.
+check($db->query('SELECT DATABASE()')->fetchColumn()==='lechox_test', 'Use compose.test.yaml');
+check(!$db->query('SHOW TABLES')->fetchColumn(), 'Tests require an empty test database');
+$db->exec(file_get_contents("$root/app/schema.sql"));
+$db->exec("INSERT INTO stock(product) VALUES ('maxi-bricks')");
+$password = bin2hex(random_bytes(12));
+createAccount($db, 'admin@example.com', 'admin', $password);
+$admin = $db->query('SELECT * FROM users')->fetch();
+foreach (['manager','supervisor'] as $role) {
+    record($db,$admin,'create',['email'=>"$role@example.com",'role'=>$role,'password'=>$password]);
+}
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+session_start();
+reject(fn()=>login($db,'supervisor@example.com','incorrect'));
+login($db,'Supervisor@example.com',$password);
+$supervisor = currentUser($db);
+$managerUser = $db->query("SELECT * FROM users WHERE role='manager'")->fetch();
+$entry = ['product'=>'maxi-bricks','units'=>100,'batch'=>'B1','crusher_tonnes'=>'0','sand_volume'=>'0','production_date'=>date('Y-m-d'),'cement_bags'=>'2.50','bag_price'=>'89.95','customer'=>'A & B'];
+$delivery = ['loads'=>'2','per_load'=>'10','reference'=>'Truck 1','loss_pct'=>'2'];
+reject(fn()=>record($db,$supervisor,'produce',$entry));
+reject(fn()=>record($db,$supervisor,'receive',['material'=>'sand','loads'=>'-1']+$delivery));
+reject(fn()=>record($db,$supervisor,'material_adjust',['material'=>'cement','direction'=>'add','amount'=>'1','reason'=>'Test']));
+foreach (MATERIAL_UNITS as $material=>$unit) {
+    record($db,$supervisor,'receive',['material'=>$material]+$delivery);
+}
+$initial = materialBalances($db);
+check($initial['sand']==='19.600000' && $initial['crusher']==20 && $initial['cement']==20,'Truck quantities');
+reject(fn()=>record($db,$supervisor,'produce',['crusher_tonnes'=>'1','sand_volume'=>'20']+$entry));
+check(materialBalances($db)===$initial && $db->query('SELECT units FROM stock')->fetchColumn()==0,'Shortage rollback');
+check($db->query('SELECT count(*) FROM material_movements')->fetchColumn()==3,'No partial movements');
+record($db,$managerUser,'material_adjust',['material'=>'cement','direction'=>'add','amount'=>'10','reason'=>'Opening count']);
+record($db,$managerUser,'material_adjust',['material'=>'cement','direction'=>'remove','amount'=>'1','reason'=>'Damage']);
+check(materialBalances($db)['cement']==29,'Corrections');
+reject(fn()=>record($db,$supervisor,'order',$entry));
+reject(fn()=>record($db,$supervisor,'adjust',$entry+['reason'=>'count']));
+reject(fn()=>record($db,$managerUser,'toggle',['user'=>$admin['id']]));
+foreach (['0', '-1', '1.999', 'abc', ''] as $invalid) {
+    reject(fn()=>record($db,$supervisor,'produce',['cement_bags'=>$invalid]+$entry));
+    reject(fn()=>record($db,$supervisor,'produce',['bag_price'=>$invalid]+$entry));
+}
+reject(fn()=>record($db,$supervisor,'produce',['units'=>0]+$entry));
+foreach (['', '2025-02-29', date('Y-m-d', strtotime('tomorrow'))] as $invalidDate) {
+    reject(fn()=>record($db,$supervisor,'produce',['production_date'=>$invalidDate]+$entry));
+}
+record($db,$supervisor,'produce',$entry);
+$batch = dashboard($db,'yard',0,false)['batches'][0];
+check($batch['cement_total']==='224.88' && $batch['cost_per_unit']==='2.2488','Fractional bags and unit cost');
+record($db,$managerUser,'order',['units'=>125]+$entry);
+$dispatch = ['order'=>'1','reference'=>'D1'];
+check($batch['curing'] && dashboard($db,'overview',0,true)['totals']['produce']==100,'New production starts curing');
+reject(fn()=>record($db,$supervisor,'dispatch',['units'=>1]+$dispatch));
+reject(fn()=>record($db,$managerUser,'adjust',['units'=>-1,'reason'=>'Count']+$entry));
+$db->exec("UPDATE activity SET production_date=CURRENT_DATE - INTERVAL 6 DAY WHERE action='produce'");
+$curing = dashboard($db,'orders',0,true);
+check($curing['stock'][0]['curing']==100 && $curing['orders'][0]['available']==0,'Still curing after six days');
+reject(fn()=>record($db,$supervisor,'dispatch',['units'=>1]+$dispatch));
+$db->exec("UPDATE activity SET production_date=CURRENT_DATE - INTERVAL 7 DAY WHERE action='produce'");
+$ready = dashboard($db,'yard',0,true);
+$week = productionSeries($db,7);
+$month = productionSeries($db,30);
+check(count($week)===7 && array_sum($week)===0,'Week excludes production seven days ago');
+check(count($month)===30 && array_sum($month)===100 && $month[date('Y-m-d',strtotime('-7 days'))]==100,'Month uses production date');
+check(!$ready['batches'][0]['curing'] && $ready['stock'][0]['finished']==100,'Ready on day seven');
+record($db,$supervisor,'dispatch',['units'=>50]+$dispatch);
+reject(fn()=>record($db,$supervisor,'dispatch',['units'=>51]+$dispatch));
+reject(fn()=>record($db,$supervisor,'dispatch',['units'=>-1]+$dispatch));
+$summary = dashboard($db,'overview',0,true);
+check($summary['stock'][0]['units'] == 50 && $summary['stock'][0]['pending'] == 75,'Partial dispatch rollback');
+check(!isset($summary['totals']['produce']) && $summary['totals']['dispatch'] == 50,'Daily totals');
+record($db,$managerUser,'adjust',['units'=>40,'reason'=>'Opening balance']+$entry);
+reject(fn()=>record($db,$supervisor,'dispatch',['units'=>76]+$dispatch));
+record($db,$supervisor,'dispatch',['units'=>75]+$dispatch);
+reject(fn()=>record($db,$supervisor,'dispatch',['units'=>1]+$dispatch));
+record($db,$managerUser,'order',$entry);
+record($db,$managerUser,'cancel',['order'=>'2','reason'=>'Cancelled by customer']);
+reject(fn()=>record($db,$supervisor,'dispatch',['units'=>1,'order'=>'2']+$dispatch));
+check(dashboard($db,'overview',0,true)['open']==0,'Closed orders');
+check($db->query('SELECT units FROM stock')->fetchColumn()==15,'Stock balance');
+record($db,$managerUser,'order',$entry);
+$clients = dashboard($db,'customers',0,true)['customers'];
+check(count($clients)===1 && (int)$clients[0]['order_count']===3,'Reuse exact customer details');
+check(!isset(dashboard($db,'orders',0,false)['customers']),'Private contacts');
+reject(fn()=>record($db,$supervisor,'customer',$entry));
+reject(fn()=>record($db,$managerUser,'order',['customer_id'=>'99999']+$entry));
+reject(fn()=>record($db,$managerUser,'order',['customer'=>'Draft','product'=>'missing']+$entry));
+check(count(dashboard($db,'customers',0,true)['customers'])===1,'Rollback new customer');
+record($db,$managerUser,'customer',['customer'=>'Example','phone'=>'0123456789']);
+$clientId = $db->query("SELECT id FROM customers WHERE name='Example'")->fetchColumn();
+record($db,$managerUser,'order',['customer_id'=>$clientId]+$entry);
+record($db,$admin,'customer',['customer_id'=>$clientId,'customer'=>'Updated']);
+check(query($db,'SELECT customer FROM orders WHERE customer_id=?',[$clientId])->fetchColumn()==='Example','Order name preserved');
+$pages = ['overview'=>'Overview','yard'=>'Yard','materials'=>'Material inventory','orders'=>'Orders','users'=>'Team','history'=>'History','mixtures'=>'Mixtures','purchasing'=>'Purchasing'];
+$offset = 0;
+$_SESSION['token']='test';
+foreach ([$admin,$managerUser,$supervisor] as $user) {
+    $navigation = officeNavigation($user['role']);
+    $manager = permitted($user['role'],'order');
+    $routes = array_merge(...array_values($navigation));
+    check(isset($routes['customers']) === $manager, 'Customer directory visibility');
+    check(isset($routes['users']) === ($user['role']==='admin'), 'Staff accounts visibility');
+    check(isset($navigation['People']) === $manager, 'People group visibility');
+    check(isset($routes['margins']) === $manager && isset($routes['purchasing']) === $manager, 'Commercial visibility');
+    foreach ($routes as $page=>$title) {
+        $pages = $routes;
+        $data = dashboard($db,$page,0,$manager);
+        ob_start();
+        require "$root/views/office/layout.php";
+        $html = ob_get_clean();
+        check(str_contains($html,'<h1>'.e($title).'</h1>'),'Missing view');
+        check(substr_count($html,'aria-current="page"')===1,'One active menu link');
+        foreach ($routes as $route=>$label) {
+            check(str_contains($html,'id="i-'.$route.'"') && str_contains($html,'href="#i-'.$route.'"'),'Missing menu icon');
+        }
+        if ($page==='overview') {
+            check(str_contains($html,'Last 30 days') && str_contains($html,'Stock on hand'),'Dashboard charts');
+        }
+        if ($page==='materials') {
+            check(str_contains($html,'19.6 m³'),'Material history');
+            check(substr_count($html,'name="per_load"')===1 && substr_count($html,'value="receive"')===1,'Shared receipt form');
+            foreach (['Bags per truck','Tonnes per truck','Raw m³ per truck'] as $label) {
+                check(str_contains($html, 'data-label="'.$label.'"'), 'Delivery quantity labels');
+            }
+            check(str_contains($html,'Apply adjustment')===$manager,'Adjustment access');
+        }
+        if ($page==='orders') {
+            check(str_contains($html,'<th scope="col">Actions</th>'),'Order table');
+            check(substr_count($html,'aria-controls="dispatch-')===2,'Dispatch only open orders');
+            check(substr_count($html,'aria-controls="cancel-')===($manager ? 2 : 0),'Cancellation permissions');
+            check(str_contains($html,'A &amp; B'),'Customer escaping');
+            check(str_contains($html,'Create an order')===$manager,'Order role');
+        }
+    }
+}
+record($db,$admin,'toggle',['user'=>(string)$supervisor['id']]);
+check(currentUser($db)===null,'Disabled login');
+reject(fn()=>record($db,$supervisor,'produce',$entry));
+record($db,$admin,'toggle',['user'=>(string)$supervisor['id']]);
+check(currentUser($db)===null,'Old session after reactivation');
+record($db,$admin,'reset',['user'=>(string)$supervisor['id'],'password'=>bin2hex(random_bytes(10))]);
+reject(fn()=>login($db,'supervisor@example.com',$password));
+record($db,$managerUser,'produce',['batch'=>'B2','bag_price'=>'100.00']+$entry);
+$batches = dashboard($db,'yard',0,true)['batches'];
+check($batches[0]['cost_per_unit']==='2.5000' && $batches[1]['cost_per_unit']==='2.2488','Historical cost');
+$db->exec("INSERT INTO activity(actor,action,units,note) VALUES(1,'produce',100,'Legacy')");
+check(dashboard($db,'yard',0,true)['batches'][0]['cost_per_unit']===null,'Legacy costs');
+check(dashboard($db,'yard',0,true)['batches'][0]['produced_on']===date('Y-m-d'),'Legacy production date');
+$before = dashboard($db,'overview',0,true);
+$yesterday = date('Y-m-d', strtotime('yesterday'));
+record($db,$managerUser,'produce',['batch'=>'B3','production_date'=>$yesterday]+$entry);
+$after = dashboard($db,'overview',0,true);
+check($before['totals']===$after['totals'],'Backdated production must not inflate daily totals');
+check($after['stock'][0]['finished']==15 && $after['stock'][0]['curing']==200,'Separate finished and curing stock');
+check($after['stock'][0]['units']==$before['stock'][0]['units']+100,'Backdated stock');
+check(dashboard($db,'yard',0,true)['batches'][0]['produced_on']===$yesterday,'Saved production date');
+$rates = ['bag_price'=>'100', 'crusher_price'=>'200', 'transport_price'=>'600',
+    'load_tonnes'=>'10', 'sand_price'=>'980', 'sieve_loss'=>'2'];
+reject(fn()=>record($db,$supervisor,'pricing',$rates));
+foreach (['sieve_loss'=>'100','load_tonnes'=>'0','transport_price'=>'-1','sand_price'=>'0'] as $key=>$value) {
+    reject(fn()=>record($db,$managerUser,'pricing',[$key=>$value]+$rates));
+}
+record($db,$managerUser,'pricing',$rates);
+$ratesId = currentRates($db)['id'];
+$mix = ['rate_id'=>$ratesId,'crusher_tonnes'=>'2','sand_volume'=>'4.90','bag_price'=>'1']+$entry;
+reject(fn()=>record($db,$managerUser,'produce',['crusher_tonnes'=>'-1']+$mix));
+record($db,$managerUser,'produce',$mix);
+$priced = dashboard($db,'yard',0,true)['batches'][0];
+check($priced['cement_total']==='250.00' && $priced['crusher_total']==='400.00','Saved material rates');
+check($priced['transport_total']==='120.00' && $priced['sand_total']==='490.00','Transport and sieving');
+check($priced['material_total']==='1260.00' && $priced['cost_per_unit']==='12.6000','Batch total');
+record($db,$admin,'pricing',['sieve_loss'=>'0','transport_price'=>'0']+$rates);
+reject(fn()=>record($db,$managerUser,'produce',$mix));
+record($db,$managerUser,'produce',['rate_id'=>currentRates($db)['id']]+$mix);
+$data = dashboard($db,'yard',0,true);
+check($data['batches'][0]['material_total']==='1130.20','No loss or transport');
+check($data['batches'][1]['material_total']==='1260.00','Unchanged historical rates');
+$user = $managerUser;
+$navigation = officeNavigation($user['role']);
+$pages = array_merge(...array_values($navigation));
+$manager = true;
+foreach (['yard','purchasing'] as $page) {
+    $data = dashboard($db,$page,0,true);
+    ob_start();
+    require "$root/views/office/layout.php";
+    $html = ob_get_clean();
+    check(str_contains($html, $page==='yard' ? 'R1260.00' : 'name="sieve_loss"'),'Purchasing display');
+}
+$recipe = ['name'=>'Mix A','cement_kg'=>'25','sand_barrows'=>'3','crusher_buckets'=>'2','bucket_litres'=>'20'];
+reject(fn()=>record($db,$supervisor,'mixture',$recipe));
+reject(fn()=>record($db,$admin,'mixture',['bucket_litres'=>'0']+$recipe));
+record($db,$managerUser,'mixture',$recipe);
+$saved = dashboard($db,'mixtures',0,false)['mixtures'][0];
+check($saved['bucket_litres']*$saved['crusher_buckets']==40 && $saved['bucket_kg']===null,'Recipe quantities');
+$batchData = ['mixture_id'=>$saved['id'],'bag_kg'=>'50','barrow_litres'=>'65','bucket_kg'=>'28','rate_id'=>currentRates($db)['id'],
+    'cement_bags'=>'0.5','crusher_tonnes'=>'0','sand_volume'=>'0']+$entry;
+reject(fn()=>record($db,$managerUser,'produce',['bag_kg'=>'0']+$batchData));
+record($db,$managerUser,'produce',$batchData);
+$page = 'yard';
+$data = dashboard($db,$page,0,true);
+check($data['batches'][0]['mixture_name']==='Mix A' && $data['batches'][0]['crusher_total']==='11.20','Recipe cost precision');
+ob_start();
+require "$root/views/office/layout.php";
+check(str_contains(ob_get_clean(),'name="mixture_id"'),'Mixture selector');
+$balance = materialBalances($db);
+check($balance['cement']==='16.000000' && $balance['crusher']==='15.944000' && $balance['sand']==='9.605000','Production movement totals');
+reject(fn()=>record($db,$managerUser,'receive',['material'=>'sand']+$delivery));
+record($db,$managerUser,'receive',['material'=>'sand','loss_pct'=>'0.00']+$delivery);
+check(materialBalances($db)['sand']==='29.605000','Updated sand loss applies to future deliveries only');
+record($db,$managerUser,'mixture',['name'=>'Measured mix','bag_kg'=>'50','barrow_litres'=>'65','bucket_kg'=>'25']+$recipe);
+$measured = dashboard($db,'mixtures',0,false)['mixtures'][0];
+$auto = ['mixture_id'=>$measured['id'],'rate_id'=>currentRates($db)['id'],'cement_bags'=>'1',
+    'product'=>'maxi-bricks','batch'=>'Auto','production_date'=>date('Y-m-d'),'units'=>100];
+record($db,$managerUser,'produce',$auto);
+$calculated = dashboard($db,'yard',0,true)['batches'][0];
+check($calculated['mix_count']==2 && $calculated['sand_volume']==0.39 && $calculated['crusher_tonnes']==0.1,'Cement-driven recipe');
+$final = materialBalances($db);
+check($final['cement']==15 && $final['sand']==29.215 && $final['crusher']==15.844,'Automatic inventory deduction');
+check(mixtureUsage($measured, '0.125', []) === ['0.250000','0.012500','0.048750'],'Fractional bags');
+$day = date('Y-m-d', strtotime('-5 days'));
+$db->exec("INSERT INTO stock(product) VALUES ('stock-bricks'),('interlocking-pavers')");
+$priceData = ['product'=>'maxi-bricks','selling_price'=>'4.00','effective_on'=>$day];
+reject(fn()=>record($db,$managerUser,'selling',['selling_price'=>'0']+$priceData));
+reject(fn()=>record($db,$managerUser,'selling',['effective_on'=>'2025-02-29']+$priceData));
+$supervisor = $db->query("SELECT * FROM users WHERE role='supervisor'")->fetch();
+reject(fn()=>record($db,$supervisor,'selling',$priceData));
+record($db,$managerUser,'selling',$priceData);
+record($db,$admin,'selling',['product'=>'stock-bricks','selling_price'=>'1']+$priceData);
+$production = ['production_date'=>$day, 'units'=>100,'cement_bags'=>'2','rate_id'=>currentRates($db)['id']]+$entry;
+record($db,$managerUser,'produce',$production);
+record($db,$managerUser,'produce',['product'=>'stock-bricks']+$production);
+record($db,$managerUser,'produce',['product'=>'interlocking-pavers']+$production);
+check(dailyMargins($db,$day)[3]['profit']===null,'Missing selling price');
+record($db,$admin,'selling',['product'=>'interlocking-pavers','selling_price'=>'3.00']+$priceData);
+record($db,$admin,'selling',['selling_price'=>'6.00','effective_on'=>date('Y-m-d')]+$priceData);
+$results = dailyMargins($db,$day);
+check($results[1]['price']==4 && $results[1]['unit_profit']==2 && $results[1]['margin']==50,'Historical price and unit profit');
+check($results[2]['profit']==-100 && $results[2]['margin']==-100,'Loss');
+check($results[3]['profit']==200 && $results[3]['margin']==25,'Weighted daily margin');
+check(!isset(dashboard($db,'overview',0,false)['margins']),'Private margin data');
+check(dailyMargins($db,date('Y-m-d'))[0]['profit']===null,'Incomplete historical costs');
+$page='margins';
+$pages[$page]='Prices & margins';
+$data=dashboard($db,$page,0,true,$day);
+ob_start();
+require "$root/views/office/layout.php";
+$html=ob_get_clean();
+check(str_contains($html,'R6.00 from') && str_contains($html,'25.00%'),'Selling prices and daily report');
+check(str_contains($html,'Estimated profit') && str_contains($html,'class="negative"')
+    && str_contains($html,'data-cost="2.0000"'),'Margin summary, loss and price preview');
+reject(fn()=>record($db,$supervisor,'job_role',['name'=>'Operator']));
+$createdRole = record($db,$managerUser,'job_role',['name'=>'Operator']);
+check($createdRole['name']==='Operator' && $createdRole['id']===jobRoles($db)[0]['id'],'Return created role for assignment');
+record($db,$admin,'job_role',['name'=>'Driver']);
+reject(fn()=>record($db,$managerUser,'job_role',['name'=>' operator ']));
+reject(fn()=>record($db,$managerUser,'job_role',['name'=>'  ']));
+$roles=array_column(jobRoles($db),'id','name');
+$employeeData = ['full_name'=>'Example & Test', 'job_role_id'=>$roles['Operator'], 'rate'=>'375.50', 'rate_basis'=>'day'];
+reject(fn()=>record($db,$supervisor,'employee',$employeeData));
+reject(fn()=>record($db,$managerUser,'employee',['rate'=>'-1']+$employeeData));
+reject(fn()=>record($db,$managerUser,'employee',['rate_basis'=>'other']+$employeeData));
+reject(fn()=>record($db,$managerUser,'employee',['job_role_id'=>'9999']+$employeeData));
+record($db,$managerUser,'employee',$employeeData);
+$page='employees';
+$pages[$page]='Employees';
+check(!isset(dashboard($db,$page,0,false)['employees']),'Private employees');
+check(!in_array('employee',array_column(dashboard($db,'history',0,false)['history'],'action')),'Hidden employee events');
+$employeeRow=dashboard($db,$page,0,true)['employees'][0];
+$id=$employeeRow['employee_id'];
+$update=['employee_id'=>$id,'version'=>1,'status'=>'inactive','rate'=>'50.25','rate_basis'=>'hour','job_role_id'=>$roles['Driver']]+$employeeData;
+record($db,$admin,'employee',$update);
+reject(fn()=>record($db,$managerUser,'employee',$update));
+$data=dashboard($db,$page,0,true);
+check(!$data['employees'][0]['active'] && count($data['changes'][$id])===2,'Inactive and versioned');
+check($data['changes'][$id][1]['rate']==='375.50' && $data['employees'][0]['rate_basis']==='hour','Rate history');
+ob_start();
+require "$root/views/office/layout.php";
+$html=ob_get_clean();
+check(substr_count($html,'role="combobox"')===2 && substr_count($html,'aria-controls="new-role"')===2
+    && substr_count($html,'<dialog id="new-role"')===1,'Role picker on add and edit forms');
+check(str_contains($html,'Example &amp; Test') && str_contains($html,'R50.25 / hour') && str_contains($html,'R375.50'),'Employee page');
+record($db,$managerUser,'employee',['version'=>2,'status'=>'active']+$update);
+check((bool)dashboard($db,$page,0,true)['employees'][0]['active'],'Employee reactivation');
+$roleEdit=['name'=>'Truck driver','role_id'=>$roles['Driver'],'version'=>1,'status'=>'retired'];
+record($db,$managerUser,'job_role',$roleEdit);
+reject(fn()=>record($db,$admin,'job_role',$roleEdit));
+reject(fn()=>record($db,$admin,'employee',['job_role_id'=>$roles['Driver']]+$employeeData));
+$data=dashboard($db,'employees',0,true);
+check($data['employees'][0]['current_role']==='Truck driver' && $data['changes'][$id][0]['job_role']==='Driver','Preserved original job title');
+check(!isset(dashboard($db,'roles',0,false)['roles']),'Private job roles');
+$page='roles';
+$pages[$page]='Job roles';
+$data=dashboard($db,$page,0,true);
+ob_start();
+require "$root/views/office/layout.php";
+$html=ob_get_clean();
+check(str_contains($html,'1 active employee') && str_contains($html,'Truck driver'),'Role directory');
+check(str_contains($html,'<table class="role-directory"') && str_contains($html,'Edit role Truck driver'),'Job role table');
+$_GET['edit']=(string)$roles['Driver'];
+ob_start();
+require "$root/views/office/roles.php";
+$html=ob_get_clean();
+unset($_GET['edit']);
+check(str_contains($html,'value="Truck driver"') && str_contains($html,'value="retired" selected') && str_contains($html,'name="version" value="2"'),'Edit retired role from table');
+record($db,$admin,'job_role',['version'=>2,'status'=>'active']+$roleEdit);
+record($db,$admin,'employee',['job_role_id'=>$roles['Driver']]+$employeeData);
+check(array_column(jobRoles($db),'assigned','name')['Truck driver']==2,'Reactivated role');
+$page='mixtures';
+$data=dashboard($db,$page,0,true);
+ob_start();
+require "$root/views/office/mixtures.php";
+$html=ob_get_clean();
+check(str_contains($html,'Measured mix') && str_contains($html,'name="bags"'),'Recipe planner');
+$_GET['copy']=(string)$measured['id'];
+ob_start();
+require "$root/views/office/mixtures.php";
+$html=ob_get_clean();
+check(str_contains($html,'Save as new mixture') && str_contains($html,'value="65.00"'),'Copy measurements');
+$user=$supervisor;
+ob_start();
+require "$root/views/office/mixtures.php";
+$html=ob_get_clean();
+check(!str_contains($html,'Save as new mixture') && str_contains($html,'Use in production'),'Supervisor recipe access');
+unset($_GET['copy']);
+echo "Operation, permission, authentication and view checks passed.\n";

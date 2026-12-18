@@ -1,0 +1,12 @@
+.env
+.DS_Store
+*.sql.gz
+
+/database.php
+/deploy/*.zip
+
+/deploy/previous-postgresql/
+
+*.pem
+*.key
+.env.*

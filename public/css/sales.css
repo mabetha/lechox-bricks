@@ -1,0 +1,60 @@
+.sales-bar, .order-line, .client {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.sales-bar { justify-content: space-between; margin-bottom: 18px; }
+.sales-bar input, .order-line > :is(label, .dropdown), .client div, .selection div { flex: 1 1 175px; min-width: 0; }
+.sales-bar input { max-width: 420px; }
+.sales-bar h2 { margin: 4px 0; }
+.sales-bar small, .client small, .order-register small { display: block; }
+.quiet { color: var(--blue); background: #edf3f8; }
+.client { padding: 14px 0; }
+.client + .client { border-top: 1px solid var(--line); }
+.directory { padding-block: 6px; }
+#customer-dialog, .order-actions dialog {
+  width: min(530px, 94vw);
+  max-height: 90dvh;
+  border: none;
+  border-top: 4px solid var(--blue);
+  padding: clamp(16px, 3vw, 28px);
+  color: var(--ink);
+  box-shadow: 0 24px 80px #071e3855;
+}
+#customer-dialog::backdrop, .order-actions dialog::backdrop { background: #091d33aa; backdrop-filter: blur(4px); }
+#customer-form .sales-bar { margin: 6px 0 0; }
+.matches { max-height: 43dvh; overflow: auto; }
+.matches button {
+  display: grid;
+  text-align: left;
+  justify-content: stretch;
+  gap: 3px;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  background: white;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.matches button:hover, .matches button:focus-visible { background: #edf5fc; }
+.matches span, #availability { font-size: 12px; color: var(--muted); }
+#new-order { border-left: 3px solid var(--blue); }
+#new-order summary { font-size: 15px; }
+.selection { background: var(--wash); padding: 16px; margin: 0; }
+.order-line { align-items: end; }
+.order-line > :first-child { flex-grow: 2; }
+.order-register small { white-space: nowrap; margin-top: 3px; }
+.order-register .qty { text-align: right; }
+.order-register progress { display: block; margin: 5px 0 0 auto; width: 70px; height: 6px; accent-color: var(--blue); }
+.order-actions { display: flex; align-items: center; gap: 6px; }
+.order-actions > button { min-height: 33px; padding: 6px 10px; font-size: 12px; }
+.order-actions .cancel { background: #fff1ef; color: #99392e; }
+.order-actions .cancel:hover { background: #963729; color: white; }
+.order-actions .sales-bar { margin: 5px 0 0; }
+.order-actions h2 { margin: 0 0 14px; }
+@media (max-width: 580px) {
+  .client div, .order-line button, .selection button { flex-basis: 100%; }
+  .client { gap: 8px; }
+}

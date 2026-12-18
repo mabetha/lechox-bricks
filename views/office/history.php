@@ -1,0 +1,23 @@
+<?php $labels = ['customer'=>'Customer saved', 'job_role'=>'Job role', 'employee'=>'Employee record', 'selling'=>'Selling price', 'receive'=>'Delivery', 'material_adjust'=>'Material adjustment', 'mixture'=>'Mixture created', 'pricing'=>'Purchasing prices', 'produce'=>'Production', 'order'=>'Order placed', 'dispatch'=>'Dispatched',
+    'cancel'=>'Remainder cancelled', 'adjust'=>'Stock adjustment', 'create'=>'Account created',
+    'toggle'=>'Account status', 'reset'=>'Password reset']; ?>
+<div class="table">
+<table class="activity-log" aria-label="Activity">
+  <thead><tr><th scope="col">Time (SAST)</th><th scope="col">Action</th><th scope="col">Product</th><th scope="col">Units</th><th scope="col">Details</th><th scope="col">Staff</th></tr></thead>
+  <tbody>
+  <?php foreach (array_slice($data['history'],0,25) as $row): ?>
+    <tr>
+      <td><?php tableTimestamp($row['created_at']) ?></td>
+      <td><span class="event"><?= e($labels[$row['action']]) ?></span> <?= $row['order_id'] ? '#'.e($row['order_id']) : '' ?></td>
+      <td><?= e($products[$row['product']]['name'] ?? $row['product'] ?? '—') ?></td>
+      <td><?= $row['units'] === null ? '—' : number_format($row['units']) ?></td>
+      <td><?= e($row['note']) ?>
+        <?php if ($row['production_date']): ?><small>Produced <?= e($row['production_date']) ?></small><?php endif ?>
+      </td><td><?= e($row['email']) ?></td>
+    </tr>
+  <?php endforeach ?>
+  <?php if (!$data['history']): ?><tr><td colspan="6">No activity recorded yet.</td></tr><?php endif ?>
+  </tbody>
+</table>
+</div>
+<?php if ($page === 'history') pagination($data['history'], $page, $offset) ?>

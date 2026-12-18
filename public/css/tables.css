@@ -1,0 +1,140 @@
+/* Shared office tables */
+.table {
+  padding: 0;
+  container-type: inline-size;
+  overflow: auto;
+  max-height: 72vh;
+  scrollbar-color: #a8bdcf var(--wash);
+  scrollbar-width: thin;
+}
+.table table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.table th, .table td { padding: 14px clamp(11px, 1.25cqi, 20px); }
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f0f5fa;
+  color: var(--navy);
+  box-shadow: inset 0 -1px var(--line);
+  text-align: left;
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: .015em;
+  white-space: nowrap;
+  padding-block: 12px;
+}
+.table td { overflow-wrap: anywhere; min-width: 92px; }
+.table tbody tr + tr td { border-top: 1px solid #e2eaf1; }
+.table tbody tr:nth-child(even) { background: #f8fafc; }
+.table tbody tr:is(:hover,:focus-within) { background: #edf5fc; }
+.table td:first-child { font-weight: 650; }
+.table td[colspan] { padding: 32px 16px; text-align: center; color: var(--muted); font-weight: 500; }
+.table td > small, .table time small { display: block; margin-top: 3px; font-weight: 500; letter-spacing: normal; }
+.table time, .batch-log td:first-child, .order-log td:first-child { white-space: nowrap; }
+.table .cell-label { display: none; }
+.table :is(.stock,.margins) tr > :not(:first-child),
+.table .batch-log tr > :is(:nth-child(4),:nth-child(6),:nth-child(7)),
+.table .movement-log tr > :is(:nth-child(4),:nth-child(5)),
+.table .price-log tr > :nth-child(n+3):not(:last-child),
+.table :is(.activity-log,.pay-log) tr > :nth-child(4),
+.table .qty { text-align: right; min-width: 0; white-space: nowrap; }
+.stock td:first-child, .margins td:first-child { min-width: 148px; }
+.stock .finished-count, .movement-log .increase { color: #146951; font-weight: 700; }
+.movement-log .decrease { color: #94510b; font-weight: 650; }
+.table .margins tbody tr:last-child { background: #e7eff7; font-weight: 700; }
+.margins tbody tr:last-child td { border-top: 2px solid #c0d3e4; }
+.table :is(.activity-log,.movement-log,.price-log,.pay-log) td:last-child { min-width: 145px; color: var(--muted); font-size: 12px; }
+.table :is(.activity-log,.movement-log) td:nth-last-child(2) { min-width: 155px; }
+.table .batch-log td:last-child { min-width: 130px; }
+.table .order-log td:is(:nth-child(2),:nth-child(3)) { min-width: 122px; }
+.table :is(.event,.state,.batch-state) {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  background: #def3eb;
+  color: #12614e;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 4px 9px;
+  white-space: nowrap;
+}
+.table :is(.state,.batch-state)::before { content: ""; width: 6px; height: 6px; background: currentColor; }
+.table :is(.pending,.curing) { background: #fff0d2; color: #87500b; }
+.table .closed { background: #e8edf2; color: #495f74; }
+.table .event { background: #e7f0fa; color: #2c557b; white-space: normal; }
+.table-tools, .table-pages { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+.table-tools { justify-content: space-between; margin-bottom: 10px; }
+.table-tools input { max-width: 310px; min-height: 36px; padding: 7px 11px; font-size: 13px; }
+.table-tools small { flex: none; }
+.table-pages { justify-content: flex-end; color: var(--muted); }
+.table-pages a { background: white; border: 1px solid var(--line); padding: 8px 13px; }
+.table-pages a:hover { border-color: var(--blue); }
+
+/* Use the available panel width, including the split dashboard view. */
+@container (max-width: 660px) {
+  .table .responsive thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .table .responsive, .table .responsive tbody { display: block; }
+  .table .responsive tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    padding: 15px;
+    gap: 14px;
+  }
+  .table .responsive tbody tr + tr { border-top: 1px solid #cbd9e5; }
+  .table table.responsive tbody tr > td {
+    min-width: 0;
+    padding: 0;
+    border: none;
+    white-space: normal;
+    text-align: left;
+  }
+  .table .responsive .cell-label {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .table .responsive td:first-child {
+    grid-column: 1 / -1;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 9px;
+    font-size: 14px;
+  }
+  .table .responsive time small { display: inline; margin-left: 9px; }
+  .table .responsive td:last-child:nth-child(even),
+  .table .responsive:is(.activity-log,.movement-log,.price-log,.pay-log) td:last-child,
+  .table .responsive:is(.activity-log,.movement-log) td:nth-last-child(2),
+  .table .responsive.order-log td:nth-child(7) { grid-column: 1 / -1; }
+  .table .responsive.order-log progress { margin-left: 0; }
+  .table .responsive.order-log small { white-space: normal; }
+  .table .responsive .order-actions { flex-wrap: wrap; }
+  .table .responsive :is(.state,.batch-state) { white-space: normal; }
+}
+@media (max-width: 700px) {
+  .table { max-height: none; }
+  .table-tools input { font-size: 16px; }
+}
+
+.role-directory td:last-child a {
+  display: inline-block;
+  padding: 7px 12px;
+  font-size: 12px;
+  background: #e7f0fa;
+  color: var(--blue);
+}
+.role-directory td:last-child a:hover { background: var(--navy); color: white; }

@@ -1,0 +1,158 @@
+CREATE TABLE IF NOT EXISTS users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(190) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(16) NOT NULL CHECK (role IN ('admin','manager','supervisor')),
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    version INT NOT NULL DEFAULT 1,
+    UNIQUE (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS stock (
+    product VARCHAR(80) PRIMARY KEY,
+    units BIGINT NOT NULL DEFAULT 0 CHECK (units >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS customers (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    phone VARCHAR(40) NOT NULL DEFAULT '',
+    email VARCHAR(190) NOT NULL DEFAULT '',
+    UNIQUE(name, phone, email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS orders (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    customer VARCHAR(150) NOT NULL,
+    product VARCHAR(80) NOT NULL,
+    units INT NOT NULL CHECK (units > 0),
+    shipped INT NOT NULL DEFAULT 0, CHECK (shipped BETWEEN 0 AND units),
+    cancelled BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    customer_id INT NOT NULL,
+    FOREIGN KEY (product) REFERENCES stock(product),
+    FOREIGN KEY (customer_id) REFERENCES customers(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS login_limits (
+    bucket CHAR(64) PRIMARY KEY,
+    attempts INT NOT NULL,
+    expires_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS purchase_rates (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    actor INT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    bag_price NUMERIC(8,2) NOT NULL CHECK (bag_price > 0),
+    crusher_price NUMERIC(8,2) NOT NULL CHECK (crusher_price > 0),
+    transport_price NUMERIC(8,2) NOT NULL CHECK (transport_price >= 0),
+    load_tonnes NUMERIC(8,2) NOT NULL CHECK (load_tonnes > 0),
+    sand_price NUMERIC(8,2) NOT NULL CHECK (sand_price > 0),
+    sieve_loss NUMERIC(5,2) NOT NULL DEFAULT 2 CHECK (sieve_loss >= 0 AND sieve_loss < 100),
+    FOREIGN KEY (actor) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS mixtures (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    cement_kg NUMERIC(8,2) NOT NULL CHECK (cement_kg > 0),
+    sand_barrows NUMERIC(8,2) NOT NULL CHECK (sand_barrows >= 0),
+    crusher_buckets NUMERIC(8,2) NOT NULL CHECK (crusher_buckets >= 0),
+    bucket_litres NUMERIC(8,2) NOT NULL CHECK (bucket_litres > 0),
+    bag_kg NUMERIC(8,2) CHECK (bag_kg > 0),
+    barrow_litres NUMERIC(8,2) CHECK (barrow_litres > 0),
+    bucket_kg NUMERIC(8,2) CHECK (bucket_kg > 0),
+    actor INT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (actor) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS activity (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    actor INT NOT NULL,
+    action VARCHAR(32) NOT NULL,
+    product VARCHAR(80),
+    units INT,
+    order_id INT,
+    note VARCHAR(255) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    cement_bags DECIMAL(12,6) CHECK (cement_bags > 0),
+    bag_price DECIMAL(8,2) CHECK (bag_price > 0),
+    production_date DATE,
+    rate_id INT,
+    crusher_tonnes DECIMAL(12,6) CHECK (crusher_tonnes >= 0),
+    sand_volume DECIMAL(12,6) CHECK (sand_volume >= 0),
+    mixture_id INT,
+    mix_count DECIMAL(18,6) CHECK (mix_count > 0),
+    INDEX activity_date_action (created_at,action),
+    INDEX production_day (action,production_date),
+    FOREIGN KEY (actor) REFERENCES users(id),
+    FOREIGN KEY (order_id) REFERENCES orders(id),
+    FOREIGN KEY (rate_id) REFERENCES purchase_rates(id),
+    FOREIGN KEY (mixture_id) REFERENCES mixtures(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS material_stock (
+    material VARCHAR(16) PRIMARY KEY CHECK (material IN ('cement','crusher','sand')),
+    balance NUMERIC(20,6) NOT NULL DEFAULT 0 CHECK (balance >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS material_movements (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    activity_id BIGINT NOT NULL,
+    material VARCHAR(16) NOT NULL,
+    `change` NUMERIC(20,6) NOT NULL CHECK (`change` <> 0),
+    balance NUMERIC(20,6) NOT NULL CHECK (balance >= 0),
+    loads INT CHECK (loads > 0),
+    per_load NUMERIC(12,6) CHECK (per_load > 0),
+    loss_pct NUMERIC(5,2) CHECK (loss_pct >= 0 AND loss_pct < 100),
+    UNIQUE (activity_id, material),
+    FOREIGN KEY (activity_id) REFERENCES activity(id),
+    FOREIGN KEY (material) REFERENCES material_stock(material)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS selling_prices (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    product VARCHAR(80) NOT NULL,
+    price NUMERIC(8,2) NOT NULL CHECK (price > 0),
+    effective_on DATE NOT NULL,
+    actor INT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX selling_prices_by_day (product,effective_on,id),
+    FOREIGN KEY (product) REFERENCES stock(product),
+    FOREIGN KEY (actor) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS employees (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    version INT NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS job_roles (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL CHECK (trim(name) <> ''),
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    version INT NOT NULL DEFAULT 1,
+    UNIQUE (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS employee_versions (
+    employee_id INT NOT NULL,
+    version INT NOT NULL,
+    full_name VARCHAR(150) NOT NULL,
+    job_role VARCHAR(100) NOT NULL,
+    rate NUMERIC(8,2) NOT NULL CHECK (rate > 0),
+    rate_basis VARCHAR(12) NOT NULL CHECK (rate_basis IN ('hour','day','week','month','unit')),
+    active BOOLEAN NOT NULL,
+    actor INT NOT NULL,
+    recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(employee_id, version),
+    job_role_id INT NOT NULL,
+    FOREIGN KEY (employee_id) REFERENCES employees(id),
+    FOREIGN KEY (actor) REFERENCES users(id),
+    FOREIGN KEY (job_role_id) REFERENCES job_roles(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO material_stock (material) VALUES ('cement'), ('crusher'), ('sand')
+ON DUPLICATE KEY UPDATE balance=balance;
