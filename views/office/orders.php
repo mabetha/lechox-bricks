@@ -1,7 +1,40 @@
 <link rel="stylesheet" href="/css/sales.css">
 <?php if ($manager) require __DIR__.'/order-form.php' ?>
+<script src="/js/order-actions.js" defer></script>
+<div class="order-summary" aria-label="All orders">
+  <div>Open orders<strong><?= number_format($data['openOrders']) ?></strong></div>
+  <div>Outstanding units<strong><?= number_format($data['pendingUnits']) ?></strong></div>
+  <div>Ready to dispatch<strong><?= number_format($data['dispatchable']) ?></strong></div>
+  <div>Waiting for stock<strong><?= number_format($data['pendingUnits'] - $data['dispatchable']) ?></strong></div>
+</div>
 <div class="section-heading"><h2>Order register</h2><small>Open orders first</small></div>
-<?php if (!$data['orders']): ?><section>No orders yet.</section><?php else: ?>
+<?php
+$filters = $data['filters'];
+$filtered = $filters['status'] !== 'all' || $filters['q'] !== '';
+$states = ['all'=>'All orders','open'=>'Open orders','ready'=>'Can dispatch','waiting'=>'Waiting for stock',
+    'partial'=>'Partially dispatched','complete'=>'Complete','cancelled'=>'Cancelled'];
+?>
+<form method="get" class="order-filters">
+  <input type="hidden" name="page" value="orders">
+  <label>Search orders<input name="q" type="search" placeholder="Order #, customer or product" value="<?= e($filters['q']) ?>"></label>
+  <label>Status
+    <select name="status">
+      <?php foreach ($states as $key=>$name): ?>
+        <option value="<?= e($key) ?>" <?= $filters['status']===$key ? 'selected' : '' ?>><?= e($name) ?></option>
+      <?php endforeach ?>
+    </select>
+  </label>
+  <button>Apply filters</button>
+  <?php if ($filtered): ?><a href="?page=orders">Clear filters</a><?php endif ?>
+</form>
+<?php if (!$data['orders']): ?>
+  <section class="order-empty">
+    <h2><?= $filtered ? 'No matching orders' : 'No orders yet' ?></h2>
+    <?php if ($filtered): ?><a href="?page=orders">Show all orders</a>
+    <?php elseif ($manager): ?><p>Choose Create an order to add a customer, product and quantity.</p>
+    <?php else: ?><p>New orders will appear here for dispatch.</p><?php endif ?>
+  </section>
+<?php else: ?>
 <div class="table order-register">
 <table class="order-log" aria-label="Orders and dispatches">
   <thead><tr>
@@ -19,7 +52,14 @@
   <?php
     $remaining = $order['units'] - $order['shipped'];
     $open = !$order['cancelled'] && $remaining > 0;
-    $status = $order['cancelled'] ? 'Cancelled remainder' : ($remaining === 0 ? 'Complete' : ($order['shipped'] ? 'Part dispatched' : 'Open'));
+    $limit = $open ? min($remaining, $order['available']) : 0;
+    [$state, $label, $mark] = match (true) {
+        (bool)$order['cancelled'] => ['cancelled', $order['shipped'] ? 'Remainder cancelled' : 'Cancelled', 'M5 5l10 10M15 5L5 15'],
+        !$open => ['complete', 'Complete', 'M3 10l5 5L17 5'],
+        (bool)$order['shipped'] => ['partial', 'Partially dispatched', 'M10 2v8h8M10 2a8 8 0 1 0 8 8'],
+        !$limit => ['waiting', 'Waiting for stock', 'M10 5v5l3 2M10 2a8 8 0 1 0 0 16a8 8 0 1 0 0-16'],
+        default => ['ready', 'Can dispatch', 'M3 10h14m-6-6 6 6-6 6'],
+    };
   ?>
   <tr>
     <td><strong>#<?= e($order['id']) ?></strong><small><?= e(date('d M Y',strtotime($order['created_at']))) ?></small></td>
@@ -35,11 +75,20 @@
     <td class="qty"><strong><?= number_format($open ? $remaining : 0) ?></strong>
       <?php if ($order['cancelled']): ?><small><?= number_format($remaining) ?> cancelled</small><?php endif ?>
     </td>
-    <td><span class="state <?= $open ? 'pending' : ($order['cancelled'] ? 'closed' : '') ?>"><?= e($status) ?></span></td>
     <td>
+      <span class="order-status <?= e($state) ?>">
+        <svg aria-hidden="true" viewBox="0 0 20 20"><path d="<?= e($mark) ?>"/></svg>
+        <?= e($label) ?>
+      </span>
       <?php if ($open): ?>
+        <small class="order-readiness"><?= $limit
+          ? ($limit === $remaining ? 'All remaining units ready' : number_format($limit).' of '.number_format($remaining).' ready')
+          : ($order['curing'] ? 'Stock curing' : 'No finished stock') ?></small>
+      <?php endif ?>
+    </td>
+    <td>
+      <?php if ($open && ($limit || $manager)): ?>
         <div class="order-actions">
-          <?php if (!$order['available']): ?><small><?= $order['curing'] ? 'Curing' : 'Out of stock' ?></small><?php endif ?>
           <?php foreach (['dispatch'=>'Dispatch','cancel'=>'Cancel'] as $kind=>$label): ?>
             <?php
               $dispatching = $kind === 'dispatch';
@@ -48,24 +97,35 @@
             ?>
             <button type="button" class="<?= e($kind) ?>" aria-haspopup="dialog" aria-controls="<?= e($dialogId) ?>"
               aria-label="<?= e($label) ?> order #<?= e($order['id']) ?>"><?= e($label) ?></button>
-            <dialog aria-labelledby="<?= e($dialogId) ?>-title" id="<?= e($dialogId) ?>">
-              <h2 id="<?= e($dialogId) ?>-title"><?= $dispatching ? 'Dispatch units' : 'Cancel outstanding units' ?> · #<?= e($order['id']) ?></h2>
-              <strong><?= e($order['customer']) ?></strong>
-              <p><?= e($products[$order['product']]['name'] ?? $order['product']) ?> · <?= number_format($remaining) ?> outstanding</p>
+            <dialog class="form-dialog" aria-labelledby="<?= e($dialogId) ?>-title" id="<?= e($dialogId) ?>">
+              <header>
+                <h2 id="<?= e($dialogId) ?>-title" tabindex="-1" autofocus><?= $dispatching ? 'Dispatch units' : 'Cancel outstanding units' ?> · #<?= e($order['id']) ?></h2>
+                <button type="button" data-dismiss aria-label="Close">×</button>
+              </header>
               <form method="post">
                 <?php fields($kind) ?>
                 <input type="hidden" name="order" value="<?= e($order['id']) ?>">
-                <?php if ($dispatching): ?>
-                  <?php $limit = min($remaining,$order['available']) ?>
-                  <label>Units (up to <?= number_format($limit) ?>)<input name="units" type="number" min="1" max="<?= e($limit) ?>" required></label>
-                  <label>Dispatch reference<input name="reference" maxlength="150" required></label>
-                <?php else: ?>
-                  <label>Cancellation reason<input name="reason" maxlength="150" required></label>
-                <?php endif ?>
-                <div class="sales-bar">
-                  <button type="button" class="quiet" data-dismiss>Back</button>
-                  <button><?= $dispatching ? 'Confirm dispatch' : 'Confirm cancellation' ?></button>
+                <div class="dialog-fields">
+                  <div class="selection wide">
+                    <strong><?= e($order['customer']) ?></strong>
+                    <small><?= e($products[$order['product']]['name'] ?? $order['product']) ?> · <?= number_format($remaining) ?> outstanding</small>
+                  </div>
+                  <?php if ($dispatching): ?>
+                    <div class="dispatch-quantity">
+                      <label>Units to dispatch<input name="units" type="number" inputmode="numeric" min="1" max="<?= e($limit) ?>" required></label>
+                      <button type="button" class="quiet" data-fill>Use max (<?= number_format($limit) ?>)</button>
+                    </div>
+                    <label>Dispatch reference<input name="reference" maxlength="150" required></label>
+                    <output class="dispatch-preview" data-remaining="<?= e($remaining) ?>" aria-live="polite"><?= number_format($order['available']) ?> finished units in stock</output>
+                  <?php else: ?>
+                    <p class="cancel-note">This cancels the remaining <?= number_format($remaining) ?> units. Previously dispatched units stay recorded.</p>
+                    <label class="wide">Cancellation reason<input name="reason" maxlength="150" required></label>
+                  <?php endif ?>
                 </div>
+                <footer>
+                  <button type="button" class="secondary-action" data-dismiss><?= $dispatching ? 'Cancel' : 'Back' ?></button>
+                  <button type="submit" class="<?= $dispatching ? 'dispatch-confirm' : 'cancel-confirm' ?>"><?= $dispatching ? 'Confirm dispatch' : 'Confirm cancellation' ?></button>
+                </footer>
               </form>
             </dialog>
           <?php endforeach ?>
@@ -77,6 +137,5 @@
   </tbody>
 </table>
 </div>
-<script src="/js/order-actions.js" defer></script>
 <?php endif ?>
-<?php pagination($data['orders'], $page, $offset) ?>
+<?php pagination($data['orders'], $page, $offset, $filters) ?>

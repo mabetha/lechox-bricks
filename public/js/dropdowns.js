@@ -26,6 +26,12 @@
     const popup = container.querySelector('.dropdown-popup');
     const list = popup.querySelector('[role="listbox"]');
     const empty = popup.querySelector('[role="status"]');
+    const village = select.hasAttribute('data-village');
+    if (village) {
+      container.classList.add('village-picker');
+      search.placeholder = 'Search villages';
+      search.maxLength = 100;
+    }
     const create = popup.querySelector('.create-role');
     let index = -1;
     let filtering = false;
@@ -86,13 +92,22 @@
         item.dataset.id = option.value;
         list.append(item);
       }
+      if (village && term && ![...select.options].some(option => option.text.toLowerCase() === term)) {
+        const action = document.createElement('div');
+        action.id = list.id + '-create';
+        action.className = 'create-village';
+        action.setAttribute('role', 'option');
+        action.setAttribute('aria-selected', 'false');
+        action.textContent = '＋ Create and select “' + search.value.trim() + '”';
+        list.append(action);
+      }
       empty.hidden = list.children.length > 0;
       if (create) {
         create.setAttribute('aria-selected', 'false');
         list.append(create);
       }
       const rect = search.getBoundingClientRect();
-      popup.classList.toggle('above', innerHeight - rect.bottom < 250 && rect.top > innerHeight - rect.bottom);
+      popup.classList.toggle('above', !village && innerHeight - rect.bottom < 250 && rect.top > innerHeight - rect.bottom);
       popup.hidden = false;
       popup.scrollTop = 0;
       search.setAttribute('aria-expanded', 'true');
@@ -119,7 +134,8 @@
     search.addEventListener('blur', () => {
       const exact = [...select.options].find(option => !option.disabled &&
         option.text.toLowerCase() === search.value.trim().toLowerCase());
-      if (filtering && exact) choose(exact.value);
+      if (village && filtering && !search.value.trim()) choose('');
+      else if (filtering && exact) choose(exact.value);
       else sync();
     });
     search.addEventListener('keydown', event => {
@@ -140,7 +156,13 @@
     list.addEventListener('mousedown', event => event.preventDefault());
     list.addEventListener('click', event => {
       if (event.target.dataset.id !== undefined) choose(event.target.dataset.id);
-      else if (event.target === create) {
+      else if (village && event.target.classList.contains('create-village')) {
+        const name = search.value.trim();
+        const option = new Option(name, name);
+        option.dataset.new = '1';
+        select.add(option);
+        choose(name);
+      } else if (event.target === create) {
         const name = filtering ? search.value.trim() : '';
         sync();
         document.querySelector('#new-role').dispatchEvent(new CustomEvent('create-role', {detail: {name, choose}}));

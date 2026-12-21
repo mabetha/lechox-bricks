@@ -38,7 +38,7 @@
     wrapper.setAttribute('role', 'region');
     wrapper.setAttribute('aria-label', title);
     wrapper.tabIndex = 0;
-    if (rows.length >= 6 && !table.classList.contains('margins')) addSearch(wrapper, rows, title);
+    if (rows.length >= 6 && !table.matches('.margins, .order-log, .employee-register, .attendance-register')) addSearch(wrapper, rows, title);
 
     // Preserve table semantics when narrow screens use a grid for each row.
     table.setAttribute('role', 'table');

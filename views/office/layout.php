@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/css/office.css">
   <?php if ($user): ?>
     <link rel="stylesheet" href="/css/tables.css">
+    <?php if (in_array($page, ['yard','orders','employees'], true)): ?><link rel="stylesheet" href="/css/form-dialog.css"><?php endif ?>
+    <?php if ($page === 'yard'): ?><link rel="stylesheet" href="/css/yard.css"><?php endif ?>
     <script defer src="/js/tables.js"></script>
     <link rel="stylesheet" href="/css/dropdowns.css">
     <script defer src="/js/dropdowns.js"></script>
@@ -73,6 +75,18 @@
       </div>
       <?php if ($page === 'overview'): ?>
         <a class="primary" href="?page=yard#record-production"><?php icon('plus') ?> Record production</a>
+      <?php elseif ($page === 'employees'): ?>
+        <div class="employee-actions">
+          <a class="primary secondary-action" href="?page=attendance"><?php icon('attendance') ?> Mark attendance</a>
+          <button type="button" data-employee-dialog aria-haspopup="dialog" aria-controls="employee-new"><?php icon('plus') ?> Add employee</button>
+        </div>
+      <?php elseif ($page === 'orders' && $manager): ?>
+        <button type="button" aria-haspopup="dialog" aria-controls="new-order"><?php icon('plus') ?> Create an order</button>
+      <?php elseif ($page === 'yard'): ?>
+        <div class="yard-actions">
+          <a class="primary secondary-action" href="?page=timesheet"><?php icon('timesheet') ?> Hourly counts</a>
+          <button type="button" aria-haspopup="dialog" aria-controls="record-production"><?php icon('plus') ?> Record production</button>
+        </div>
       <?php endif ?>
     </div>
     <?php require __DIR__ . "/$page.php" ?>

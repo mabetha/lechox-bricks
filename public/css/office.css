@@ -9,6 +9,9 @@
   --wash: #f4f7fa;
   --edge: clamp(22px, 3vw, 54px);
   --gap: 18px;
+  --page-title: clamp(1.25rem, 1.8vw, 1.5rem);
+  --panel-title: 1.125rem;
+  --metric-value: clamp(1.125rem, 1.6vw, 1.3125rem);
   --shadow: 0 2px 5px #11283f05, 0 6px 18px #11283f03;
   font: 14px/1.55 "DM Sans", Arial, sans-serif;
   color: var(--ink);
@@ -33,8 +36,8 @@ a, button, input, select { transition: background-color .16s, color .16s, border
   stroke-linejoin: round;
 }
 h1, h2 { line-height: 1.22; overflow-wrap: anywhere; }
-h1 { font-size: clamp(25px, 2.3vw, 32px); letter-spacing: -.045em; margin: 0; }
-h2 { font-size: 17px; font-weight: 700; letter-spacing: -.025em; margin: 26px 0 14px; }
+h1 { font-size: var(--page-title); letter-spacing: -.025em; margin: 0; }
+h2 { font-size: 1rem; font-weight: 650; letter-spacing: -.015em; margin: 22px 0 12px; }
 p { color: var(--muted); margin: 0 0 16px; max-width: 95ch; }
 small { color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .035em; }
 .workspace {
@@ -114,14 +117,14 @@ nav a:focus-visible { outline-offset: -2px; }
 }
 .topbar button { background: transparent; color: var(--muted); border-left: 1px solid var(--line); padding-right: 0; min-height: 31px; }
 .topbar button:hover { color: var(--ink); }
-.page-heading, .section-heading, .employee-heading {
+.page-heading, .section-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
 }
-.page-heading { margin-bottom: 24px; }
+.page-heading { margin-bottom: 20px; }
 .date { font-size: 12.5px; color: var(--muted); margin-top: 6px; gap: 7px; }
 .date .icon, .section-heading .icon, .topbar button .icon { width: 15px; height: 15px; }
 .section-heading { margin: 25px 0 12px; }
@@ -147,7 +150,7 @@ section p:last-child { margin-bottom: 0; }
 .kpis, .balances { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .kpis { margin-bottom: 0; }
 .metric { margin: 0; font-size: 13px; color: var(--muted); font-weight: 550; }
-.metric strong { display: block; font-size: 27px; letter-spacing: -.04em; color: var(--ink); line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.metric strong { display: block; font-size: var(--metric-value); letter-spacing: -.02em; color: var(--ink); line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .metric strong small { font-size: 12px; letter-spacing: 0; font-weight: 500; }
 .kpis a { display: flex; align-items: center; gap: 14px; }
 .kpis a:hover { border-color: #8db5d6; box-shadow: 0 5px 18px #193c6010; }
@@ -206,12 +209,6 @@ details form { margin: 14px 0; }
 .error { background: #ffe9e5; color: #892b20; }
 .notice { background: #dff5eb; color: #155237; }
 .cost-summary { border-left: 3px solid var(--blue); background: #edf5fb; font-weight: 600; font-variant-numeric: tabular-nums; white-space: pre-line; }
-.production-forms { align-items: start; margin-top: 24px; }
-.employee-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); align-items: end; }
-.employee-filters { margin-bottom: 18px; }
-.employee-heading { border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 8px; overflow-wrap: anywhere; }
-.employee-heading h2 { margin: 4px 0; }
-.employee-heading strong { font-size: 18px; }
 .signin {
   min-height: 100dvh;
   display: grid;
@@ -235,7 +232,6 @@ details form { margin: 14px 0; }
   .kpis a { gap: 10px; padding: 14px; }
   .kpis a > .icon { display: none; }
   .metric-icon { width: 34px; height: 34px; }
-  .metric strong { font-size: 23px; }
 }
 @media (max-width: 900px) {
   .workspace { display: block; }
@@ -263,7 +259,7 @@ details form { margin: 14px 0; }
   .kpis .metric + .metric, .balances .metric + .metric { border-top: 0; }
   .inventory-grid .metric + .metric { border-left: 0; border-top: 1px solid var(--line); }
   .kpis .metric div { display: flex; gap: 10px; flex: 1; align-items: center; justify-content: space-between; }
-  .metric strong { margin-left: auto; font-size: 19px; }
+  .metric strong { margin-left: auto; font-size: 1.0625rem; }
   .page-heading { align-items: start; gap: 14px; }
   .section-heading h2 { font-size: 16px; }
   .topbar { gap: 8px; }

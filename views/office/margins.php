@@ -26,7 +26,7 @@ $total = $data['margins'] ? $data['margins'][array_key_last($data['margins'])] :
 </div>
 <?php if ($total): ?>
   <div class="margin-summary">
-    <?php foreach (['revenue'=>'Potential sales','expense'=>'Material costs','profit'=>'Estimated profit','margin'=>'Profit margin'] as $key=>$label): ?>
+    <?php foreach (['revenue'=>'Potential sales','production_cost'=>($total['labour'] === null ? 'Materials only' : 'Materials + labour'),'profit'=>'Estimated profit','margin'=>'Profit margin'] as $key=>$label): ?>
       <?php $value = $total[$key] ?>
       <div class="metric">
         <?= e($label) ?>
@@ -38,6 +38,7 @@ $total = $data['margins'] ? $data['margins'][array_key_last($data['margins'])] :
   </div>
 <?php endif ?>
 <?php require __DIR__.'/margin-report.php' ?>
+<?php if ($manager) require __DIR__.'/labour.php' ?>
 
 <div class="section-heading">
   <h2>Current selling prices</h2>

@@ -13,11 +13,17 @@ CREATE TABLE IF NOT EXISTS stock (
     units BIGINT NOT NULL DEFAULT 0 CHECK (units >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS customer_villages (
+    name VARCHAR(100) PRIMARY KEY
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS customers (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
     phone VARCHAR(40) NOT NULL DEFAULT '',
     email VARCHAR(190) NOT NULL DEFAULT '',
+    address_line1 VARCHAR(100) NOT NULL DEFAULT '',
+    address_line2 VARCHAR(255) NOT NULL DEFAULT '',
     UNIQUE(name, phone, email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -80,6 +86,7 @@ CREATE TABLE IF NOT EXISTS activity (
     cement_bags DECIMAL(12,6) CHECK (cement_bags > 0),
     bag_price DECIMAL(8,2) CHECK (bag_price > 0),
     production_date DATE,
+    production_hour TINYINT UNSIGNED NULL CHECK (production_hour BETWEEN 0 AND 23),
     rate_id INT,
     crusher_tonnes DECIMAL(12,6) CHECK (crusher_tonnes >= 0),
     sand_volume DECIMAL(12,6) CHECK (sand_volume >= 0),
@@ -156,3 +163,18 @@ CREATE TABLE IF NOT EXISTS employee_versions (
 
 INSERT INTO material_stock (material) VALUES ('cement'), ('crusher'), ('sand')
 ON DUPLICATE KEY UPDATE balance=balance;
+
+CREATE TABLE IF NOT EXISTS attendance (
+    work_day DATE NOT NULL,
+    employee_id INT NOT NULL,
+    revision INT NOT NULL,
+    employee_version INT NOT NULL,
+    mark VARCHAR(10) NOT NULL CHECK (mark IN ('present','absent')),
+    quantity DECIMAL(11,2) NOT NULL,
+    cost_cents BIGINT NOT NULL CHECK (cost_cents >= 0),
+    actor INT NOT NULL,
+    recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (work_day, employee_id, revision),
+    FOREIGN KEY (employee_id, employee_version) REFERENCES employee_versions(employee_id, version),
+    FOREIGN KEY (actor) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

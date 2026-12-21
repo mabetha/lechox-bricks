@@ -38,3 +38,11 @@
 .dropdown-popup [role="status"] { color: var(--muted); }
 .dropdown-popup [role="option"] { cursor: pointer; }
 .dropdown-popup [role="option"]:hover, .dropdown-popup [aria-selected="true"] { background: #e7f1fb; color: var(--navy); }
+.village-picker .create-village {
+  position: sticky;
+  bottom: 0;
+  background: #f1f7ff;
+  color: var(--blue);
+  font-weight: 700;
+  border-top: 1px solid var(--line);
+}

@@ -68,7 +68,7 @@
   display: block;
   color: var(--ink);
   letter-spacing: -.035em;
-  font-size: 25px;
+  font-size: var(--metric-value);
   overflow-wrap: anywhere;
 }
 .price-preview small { letter-spacing: 0; font-weight: 500; font-size: 12px; }

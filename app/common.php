@@ -6,6 +6,11 @@ function e(string|int $value): string
     return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function productionWindow(int $hour): string
+{
+    return sprintf('%02d:00–%02d:00', $hour, ($hour + 1) % 24);
+}
+
 function tableTimestamp(string $timestamp): void
 {
     $time = new DateTimeImmutable($timestamp);

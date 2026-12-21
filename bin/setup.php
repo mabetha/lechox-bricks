@@ -7,6 +7,15 @@ require __DIR__ . '/../app/operations.php';
 
 $db = database();
 $db->exec(file_get_contents(__DIR__ . '/../app/schema.sql'));
+if (!$db->query("SHOW COLUMNS FROM activity LIKE 'production_hour'")->fetch()) {
+    $db->exec('ALTER TABLE activity ADD COLUMN production_hour TINYINT UNSIGNED NULL CHECK (production_hour BETWEEN 0 AND 23)');
+}
+$columns = $db->query('SHOW COLUMNS FROM customers')->fetchAll(PDO::FETCH_COLUMN);
+foreach (['address_line1'=>100, 'address_line2'=>255] as $column => $length) {
+    if (!in_array($column, $columns, true)) {
+        $db->exec("ALTER TABLE customers ADD COLUMN $column VARCHAR($length) NOT NULL DEFAULT ''");
+    }
+}
 foreach (require __DIR__ . '/../app/products.php' as $slug => $product) {
     query($db, 'INSERT INTO stock(product) VALUES(?) ON DUPLICATE KEY UPDATE units=units', [$slug]);
 }

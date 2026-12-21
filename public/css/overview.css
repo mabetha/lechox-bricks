@@ -17,7 +17,7 @@
 .period-switch { display: flex; padding: 3px; background: var(--wash); }
 .period-switch a { padding: 5px 10px; font-size: 12px; }
 .period-switch a[aria-current] { background: var(--navy); color: white; }
-.chart-value { margin-top: 16px; font-size: 28px; font-weight: 700; line-height: 1.2; letter-spacing: -.04em; }
+.chart-value { margin-top: 12px; font-size: var(--metric-value); font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
 .chart-value small { font-size: 13px; font-weight: 500; letter-spacing: 0; }
 .daily-chart, .chart-empty { height: 132px; margin: 27px 0 23px; display: flex; }
 .chart-empty { background: var(--wash); align-items: center; justify-content: center; padding: 14px; text-align: center; }

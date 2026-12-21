@@ -1,4 +1,4 @@
-<?php $labels = ['customer'=>'Customer saved', 'job_role'=>'Job role', 'employee'=>'Employee record', 'selling'=>'Selling price', 'receive'=>'Delivery', 'material_adjust'=>'Material adjustment', 'mixture'=>'Mixture created', 'pricing'=>'Purchasing prices', 'produce'=>'Production', 'order'=>'Order placed', 'dispatch'=>'Dispatched',
+<?php $labels = ['attendance'=>'Attendance', 'recalculate'=>'Material costs recalculated', 'hour_count'=>'Hourly performance', 'customer'=>'Customer saved', 'job_role'=>'Job role', 'employee'=>'Employee record', 'selling'=>'Selling price', 'receive'=>'Delivery', 'material_adjust'=>'Material adjustment', 'mixture'=>'Mixture created', 'pricing'=>'Purchasing prices', 'produce'=>'Production', 'order'=>'Order placed', 'dispatch'=>'Dispatched',
     'cancel'=>'Remainder cancelled', 'adjust'=>'Stock adjustment', 'create'=>'Account created',
     'toggle'=>'Account status', 'reset'=>'Password reset']; ?>
 <div class="table">
@@ -12,7 +12,7 @@
       <td><?= e($products[$row['product']]['name'] ?? $row['product'] ?? '—') ?></td>
       <td><?= $row['units'] === null ? '—' : number_format($row['units']) ?></td>
       <td><?= e($row['note']) ?>
-        <?php if ($row['production_date']): ?><small>Produced <?= e($row['production_date']) ?></small><?php endif ?>
+        <?php if ($row['production_date']): ?><small>Produced <?= e($row['production_date']) ?> <?= isset($row['production_hour']) ? productionWindow((int)$row['production_hour']) : '' ?></small><?php endif ?>
       </td><td><?= e($row['email']) ?></td>
     </tr>
   <?php endforeach ?>

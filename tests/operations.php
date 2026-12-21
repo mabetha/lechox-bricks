@@ -36,7 +36,7 @@ reject(fn()=>login($db,'supervisor@example.com','incorrect'));
 login($db,'Supervisor@example.com',$password);
 $supervisor = currentUser($db);
 $managerUser = $db->query("SELECT * FROM users WHERE role='manager'")->fetch();
-$entry = ['product'=>'maxi-bricks','units'=>100,'batch'=>'B1','crusher_tonnes'=>'0','sand_volume'=>'0','production_date'=>date('Y-m-d'),'cement_bags'=>'2.50','bag_price'=>'89.95','customer'=>'A & B'];
+$entry = ['product'=>'maxi-bricks','units'=>100,'batch'=>'B1','crusher_tonnes'=>'0','sand_volume'=>'0','production_date'=>date('Y-m-d'),'cement_bags'=>'2.50','bag_price'=>'89.95','customer'=>'A & B','phone'=>'0123456780','address_line1'=>'Jamela','address_line2'=>'Stand 3'];
 $delivery = ['loads'=>'2','per_load'=>'10','reference'=>'Truck 1','loss_pct'=>'2'];
 reject(fn()=>record($db,$supervisor,'produce',$entry));
 reject(fn()=>record($db,$supervisor,'receive',['material'=>'sand','loads'=>'-1']+$delivery));
@@ -63,7 +63,13 @@ reject(fn()=>record($db,$supervisor,'produce',['units'=>0]+$entry));
 foreach (['', '2025-02-29', date('Y-m-d', strtotime('tomorrow'))] as $invalidDate) {
     reject(fn()=>record($db,$supervisor,'produce',['production_date'=>$invalidDate]+$entry));
 }
-record($db,$supervisor,'produce',$entry);
+foreach (['24','-1','9:30'] as $invalidHour) {
+    reject(fn()=>record($db,$supervisor,'produce',['production_hour'=>$invalidHour]+$entry));
+}
+record($db,$supervisor,'produce',['production_hour'=>'0']+$entry);
+$hourReport = dashboard($db,'yard',0,false);
+check($hourReport['hourly'] === [0=>['maxi-bricks'=>100]] && $hourReport['untimed']===0,'Midnight production');
+check(!dashboard($db,'yard',0,false,date('Y-m-d',strtotime('yesterday')))['hourly'],'Hourly date filter');
 $batch = dashboard($db,'yard',0,false)['batches'][0];
 check($batch['cement_total']==='224.88' && $batch['cost_per_unit']==='2.2488','Fractional bags and unit cost');
 record($db,$managerUser,'order',['units'=>125]+$entry);
@@ -86,6 +92,8 @@ record($db,$supervisor,'dispatch',['units'=>50]+$dispatch);
 reject(fn()=>record($db,$supervisor,'dispatch',['units'=>51]+$dispatch));
 reject(fn()=>record($db,$supervisor,'dispatch',['units'=>-1]+$dispatch));
 $summary = dashboard($db,'overview',0,true);
+$partial = dashboard($db,'orders',0,false,filters:['status'=>'partial','q'=>'#1']);
+check(count($partial['orders'])===1 && $partial['dispatchable']===50 && $partial['pendingUnits']===75,'Partial dispatch summary');
 check($summary['stock'][0]['units'] == 50 && $summary['stock'][0]['pending'] == 75,'Partial dispatch rollback');
 check(!isset($summary['totals']['produce']) && $summary['totals']['dispatch'] == 50,'Daily totals');
 record($db,$managerUser,'adjust',['units'=>40,'reason'=>'Opening balance']+$entry);
@@ -99,6 +107,10 @@ check(dashboard($db,'overview',0,true)['open']==0,'Closed orders');
 check($db->query('SELECT units FROM stock')->fetchColumn()==15,'Stock balance');
 record($db,$managerUser,'order',$entry);
 $clients = dashboard($db,'customers',0,true)['customers'];
+check($clients[0]['address_line1']==='Jamela' && $clients[0]['address_line2']==='Stand 3','Order customer address');
+reject(fn()=>record($db,$managerUser,'customer',['customer'=>'No phone']));
+reject(fn()=>record($db,$managerUser,'order',['phone'=>'  ']+$entry));
+reject(fn()=>record($db,$managerUser,'customer',['address_line1'=>'Unknown']+$entry));
 check(count($clients)===1 && (int)$clients[0]['order_count']===3,'Reuse exact customer details');
 check(!isset(dashboard($db,'orders',0,false)['customers']),'Private contacts');
 reject(fn()=>record($db,$supervisor,'customer',$entry));
@@ -108,8 +120,19 @@ check(count(dashboard($db,'customers',0,true)['customers'])===1,'Rollback new cu
 record($db,$managerUser,'customer',['customer'=>'Example','phone'=>'0123456789']);
 $clientId = $db->query("SELECT id FROM customers WHERE name='Example'")->fetchColumn();
 record($db,$managerUser,'order',['customer_id'=>$clientId]+$entry);
-record($db,$admin,'customer',['customer_id'=>$clientId,'customer'=>'Updated']);
+record($db,$admin,'customer',['customer_id'=>$clientId,'customer'=>'Updated','phone'=>'0123456789','address_line1'=>'Test Village','create_village'=>'1','address_line2'=>'Stand 7']);
+check(in_array('Test Village', dashboard($db,'orders',0,true)['villages'],true),'New village available for orders');
+record($db,$admin,'customer',['customer_id'=>$clientId,'customer'=>'Updated','phone'=>'0123456789','address_line1'=>'test village','address_line2'=>'Stand 7']);
+check(query($db,'SELECT address_line1 FROM customers WHERE id=?',[$clientId])->fetchColumn()==='Test Village','Reuse village');
+check(query($db,'SELECT address_line2 FROM customers WHERE id=?',[$clientId])->fetchColumn()==='Stand 7','Edit address');
 check(query($db,'SELECT customer FROM orders WHERE customer_id=?',[$clientId])->fetchColumn()==='Example','Order name preserved');
+$register = dashboard($db,'orders',0,false,filters:['status'=>'ready','q'=>'maxi bricks']);
+check($register['openOrders']===2 && $register['dispatchable']===15 && $register['pendingUnits']===200,'Shared stock counted once');
+check(count($register['orders'])===2,'Dispatchable product search');
+foreach (['cancelled'=>1,'complete'=>1,'waiting'=>0,'partial'=>0] as $filter=>$expected) {
+    check(count(dashboard($db,'orders',0,false,filters:['status'=>$filter])['orders'])===$expected,'Filter '.$filter);
+}
+check(count(dashboard($db,'orders',0,false,filters:['q'=>'Example'])['orders'])===1,'Customer search');
 $pages = ['overview'=>'Overview','yard'=>'Yard','materials'=>'Material inventory','orders'=>'Orders','users'=>'Team','history'=>'History','mixtures'=>'Mixtures','purchasing'=>'Purchasing'];
 $offset = 0;
 $_SESSION['token']='test';
@@ -132,6 +155,23 @@ foreach ([$admin,$managerUser,$supervisor] as $user) {
         foreach ($routes as $route=>$label) {
             check(str_contains($html,'id="i-'.$route.'"') && str_contains($html,'href="#i-'.$route.'"'),'Missing menu icon');
         }
+        if (in_array($page,['yard','orders'],true)) {
+            $dialogCount = substr_count($html,'class="form-dialog"');
+            check(str_contains($html,'/css/form-dialog.css') && $dialogCount > 0
+                && substr_count($html,'class="dialog-fields"') === $dialogCount
+                && substr_count($html,'<footer>') === $dialogCount
+                && substr_count($html,'data-dismiss aria-label="Close"') === $dialogCount,'Shared form dialogs');
+        }
+        if ($page==='yard') {
+            check(str_contains($html,'<dialog class="form-dialog" id="record-production"')
+                && str_contains($html,'aria-controls="record-production"'),'Production dialog and trigger');
+            check(str_contains($html,'id="adjust-stock"') === $manager
+                && str_contains($html,'aria-controls="adjust-stock"') === $manager,'Stock correction access');
+        }
+        if ($page==='timesheet') {
+            check(substr_count($html,'id="slot-')===12 && str_contains($html,'06:00–07:00')
+                && str_contains($html,'17:00–18:00'),'Twelve working hours');
+        }
         if ($page==='overview') {
             check(str_contains($html,'Last 30 days') && str_contains($html,'Stock on hand'),'Dashboard charts');
         }
@@ -144,10 +184,16 @@ foreach ([$admin,$managerUser,$supervisor] as $user) {
             check(str_contains($html,'Apply adjustment')===$manager,'Adjustment access');
         }
         if ($page==='orders') {
+            foreach (['ready','complete','cancelled'] as $state) {
+                check(str_contains($html, 'class="order-status '.$state.'"'), 'Order badge '.$state);
+            }
+            check(str_contains($html,'15 of 100 ready'),'Partial stock availability');
             check(str_contains($html,'<th scope="col">Actions</th>'),'Order table');
             check(substr_count($html,'aria-controls="dispatch-')===2,'Dispatch only open orders');
             check(substr_count($html,'aria-controls="cancel-')===($manager ? 2 : 0),'Cancellation permissions');
             check(str_contains($html,'A &amp; B'),'Customer escaping');
+            check(str_contains($html,'<dialog id="new-order"')===$manager,'New order modal access');
+            check(str_contains($html,'data-fill') && str_contains($html,'dispatch-preview'),'Dispatch helpers');
             check(str_contains($html,'Create an order')===$manager,'Order role');
         }
     }
@@ -246,17 +292,29 @@ reject(fn()=>record($db,$supervisor,'selling',$priceData));
 record($db,$managerUser,'selling',$priceData);
 record($db,$admin,'selling',['product'=>'stock-bricks','selling_price'=>'1']+$priceData);
 $production = ['production_date'=>$day, 'units'=>100,'cement_bags'=>'2','rate_id'=>currentRates($db)['id']]+$entry;
-record($db,$managerUser,'produce',$production);
-record($db,$managerUser,'produce',['product'=>'stock-bricks']+$production);
+record($db,$managerUser,'produce',['production_hour'=>'08']+$production);
+record($db,$managerUser,'produce',['product'=>'stock-bricks','production_hour'=>'8']+$production);
 record($db,$managerUser,'produce',['product'=>'interlocking-pavers']+$production);
+$report = dashboard($db,'yard',0,true,$day);
+check($report['hourly'][8] === ['maxi-bricks'=>100,'stock-bricks'=>100] && $report['untimed']===100,'Hourly product split and untimed batches');
 check(dailyMargins($db,$day)[3]['profit']===null,'Missing selling price');
 record($db,$admin,'selling',['product'=>'interlocking-pavers','selling_price'=>'3.00']+$priceData);
 record($db,$admin,'selling',['selling_price'=>'6.00','effective_on'=>date('Y-m-d')]+$priceData);
 $results = dailyMargins($db,$day);
 check($results[1]['price']==4 && $results[1]['unit_profit']==2 && $results[1]['margin']==50,'Historical price and unit profit');
 check($results[2]['profit']==-100 && $results[2]['margin']==-100,'Loss');
+$withLabour = dailyMargins($db,$day,['labour'=>10001,'unmarked'=>0]);
+check($withLabour[3]['profit']==99.99 && $withLabour[3]['production_cost']==700.01,'Labour deducted once');
+check(array_column($withLabour,'labour')===['33.34','33.33','33.34','100.01'],'Allocate every cent across products');
+check(dailyMargins($db,$day,['labour'=>10001,'unmarked'=>1])[3]['labour']===null,'Exclude partial attendance');
 check($results[3]['profit']==200 && $results[3]['margin']==25,'Weighted daily margin');
 check(!isset(dashboard($db,'overview',0,false)['margins']),'Private margin data');
+check(!isset(dashboard($db,'yard',0,false,$day)['margins']),'Private cost cards');
+$data = dashboard($db,'yard',0,true,$day);
+ob_start();
+require "$root/views/office/cost-cards.php";
+$cards = ob_get_clean();
+check(substr_count($cards,'data-print-card')===3 && str_contains($cards,'R4.00') && str_contains($cards,'R2.00'),'Printable product cards use historical prices');
 check(dailyMargins($db,date('Y-m-d'))[0]['profit']===null,'Incomplete historical costs');
 $page='margins';
 $pages[$page]='Prices & margins';
@@ -297,6 +355,8 @@ require "$root/views/office/layout.php";
 $html=ob_get_clean();
 check(substr_count($html,'role="combobox"')===2 && substr_count($html,'aria-controls="new-role"')===2
     && substr_count($html,'<dialog id="new-role"')===1,'Role picker on add and edit forms');
+check(str_contains($html,'<table class="employee-register"') && str_contains($html,'data-status="inactive"')
+    && str_contains($html,'aria-controls="employee-'.$id.'"') && str_contains($html,'aria-controls="history-'.$id.'"'),'Employee directory actions');
 check(str_contains($html,'Example &amp; Test') && str_contains($html,'R50.25 / hour') && str_contains($html,'R375.50'),'Employee page');
 record($db,$managerUser,'employee',['version'=>2,'status'=>'active']+$update);
 check((bool)dashboard($db,$page,0,true)['employees'][0]['active'],'Employee reactivation');
@@ -341,4 +401,100 @@ require "$root/views/office/mixtures.php";
 $html=ob_get_clean();
 check(!str_contains($html,'Save as new mixture') && str_contains($html,'Use in production'),'Supervisor recipe access');
 unset($_GET['copy']);
+$sheetDay = date('Y-m-d',strtotime('yesterday'));
+$sheet = ['production_date'=>$sheetDay,'count_8_maxi-bricks'=>'120','count_9_maxi-bricks'=>'0','count_8_stock-bricks'=>'30'];
+foreach ([5,18] as $outside) {
+    reject(fn()=>record($db,$admin,'hour_count',["count_{$outside}_maxi-bricks"=>'15']+$sheet));
+}
+record($db,$admin,'hour_count',['production_date'=>$sheetDay,'count_6_maxi-bricks'=>'12','count_17_maxi-bricks'=>'20']);
+$edges = hourlyCounts($db,$sheetDay);
+check($edges[6]['maxi-bricks']===12 && $edges[17]['maxi-bricks']===20,'First and last shift hours');
+$physical = $db->query('SELECT * FROM stock ORDER BY product')->fetchAll();
+$materials = materialBalances($db);
+record($db,$admin,'hour_count',$sheet);
+$counts = dashboard($db,'timesheet',0,true,$sheetDay)['counts'];
+check(array_sum($counts[8])===150 && $counts[9]['maxi-bricks']===0 && !isset($counts[10]),'Recorded stop differs from blank');
+record($db,$admin,'hour_count',['production_date'=>$sheetDay,'count_8_maxi-bricks'=>'130','previous_8_maxi-bricks'=>'120']);
+check(array_sum(hourlyCounts($db,$sheetDay)[8])===160,'Correction replaces count');
+reject(fn()=>record($db,$admin,'hour_count',$sheet));
+reject(fn()=>record($db,$admin,'hour_count',['production_date'=>$sheetDay,'count_10_maxi-bricks'=>'-1']));
+reject(fn()=>record($db,$admin,'hour_count',['production_date'=>date('Y-m-d',strtotime('tomorrow'))]+$sheet));
+check($physical===$db->query('SELECT * FROM stock ORDER BY product')->fetchAll() && $materials===materialBalances($db),'Hourly sheet leaves inventory alone');
+$costDay = '2020-01-01';
+$batchId = insertId($db, "INSERT INTO activity(actor,action,production_date,product,units,note,cement_bags,bag_price,crusher_tonnes,sand_volume)
+    VALUES(?,'produce',?,'maxi-bricks',7000,'Cost test',80,116,6.4,31.2)",[$admin['id'],$costDay]);
+record($db,$admin,'pricing',['bag_price'=>'120','crusher_price'=>'147','transport_price'=>'5554.80',
+    'load_tonnes'=>'35','sand_price'=>'1600','sieve_loss'=>'1']);
+$data = dashboard($db,'yard',0,true);
+check($data['previews'][$batchId]['material_total']==='16278.96','Full cost preview with original cement');
+check($data['batches'][0]['material_total']==='9280.00' && dailyMargins($db,$costDay)[0]['expense']===null,'Preview does not change costs');
+check(!isset(dashboard($db,'yard',0,false)['previews']),'Hide recalculation from supervisor');
+$manager=true;
+$user=$admin;
+$page='yard';
+ob_start();
+require "$root/views/office/yard.php";
+check(str_contains(ob_get_clean(),'R16,278.96'),'Cost preview rendered');
+$reprice = ['batch_id'=>$batchId,'rate_id'=>$data['rates']['id']];
+reject(fn()=>record($db,$supervisor,'recalculate',$reprice));
+reject(fn()=>record($db,$admin,'recalculate',['rate_id'=>$ratesId]+$reprice));
+$legacyId = $db->query("SELECT id FROM activity WHERE note='Legacy'")->fetchColumn();
+reject(fn()=>record($db,$admin,'recalculate',['batch_id'=>$legacyId]+$reprice));
+record($db,$managerUser,'recalculate',$reprice);
+reject(fn()=>record($db,$admin,'recalculate',$reprice));
+check(dailyMargins($db,$costDay)[0]['expense']==='16278.96','Recalculated expense');
+check(batchCosts($db,0)[0]['cost_per_unit']==='2.3256','Recalculated unit cost');
+check($physical===$db->query('SELECT * FROM stock ORDER BY product')->fetchAll() && $materials===materialBalances($db),'Recalculation preserves stock');
+check($db->query("SELECT COUNT(*) FROM activity WHERE action='recalculate'")->fetchColumn()==1,'One recalculation audit entry');
+$today = date('Y-m-d');
+check(attendanceCost('week','1500.00','6')===25000 && attendanceCost('month','10000.00','22')===45455,'Period allocation');
+check(attendanceCost('unit','0.35','100')===3500 && attendanceCost('hour','50.25','7.5')===37688,'Piece and hourly costs');
+reject(fn()=>attendanceCost('hour','10','25'));
+reject(fn()=>attendanceCost('week','10','0'));
+check(!isset(dashboard($db,'attendance',0,false)['roster']),'Private register');
+$data = dashboard($db,'attendance',0,true,$today);
+check($data['labour']===null && $data['unmarked']===2,'Unmarked attendance');
+$byBasis = array_column($data['roster'],'employee_id','rate_basis');
+$hourlyId = $byBasis['hour'];
+$dailyId = $byBasis['day'];
+$marks = ['work_day'=>$today,"version_$hourlyId"=>'3-0',"mark_$hourlyId"=>'present',"qty_$hourlyId"=>'7.5',
+    "version_$dailyId"=>'1-0',"mark_$dailyId"=>'present'];
+reject(fn()=>record($db,$supervisor,'attendance',$marks));
+reject(fn()=>record($db,$admin,'attendance',['work_day'=>date('Y-m-d',strtotime('tomorrow'))]+$marks));
+record($db,$managerUser,'attendance',$marks);
+$beforeCorrection = dashboard($db,'yard',0,true);
+check($beforeCorrection['attendance']['labour']===75238,'Saved daily total');
+check(round(array_sum($beforeCorrection['batchLabour']),2)===752.38,'All batches share daily labour');
+check(!isset(dashboard($db,'yard',0,false)['batchLabour']),'Labour private to management');
+reject(fn()=>record($db,$admin,'attendance',$marks));
+record($db,$admin,'attendance',['work_day'=>$today,"version_$hourlyId"=>'3-1',"mark_$hourlyId"=>'absent']);
+$data = attendanceRegister($db,$today);
+$afterCorrection = dashboard($db,'yard',0,true);
+check(round(array_sum($afterCorrection['batchLabour']),2)===375.50,'Attendance revisions update batch costs');
+check(end($afterCorrection['margins'])['labour']==375.50,'Revised labour in margins');
+check($data['labour']===37550 && $data['present']===1 && $data['absent']===1,'Correction replaces cost');
+record($db,$admin,'employee',['employee_id'=>$dailyId,'version'=>1,'status'=>'active','rate'=>'900.00','job_role_id'=>$roles['Driver']]+$employeeData);
+$data = attendanceRegister($db,$today);
+check($data['labour']===90000,'Same-day rate correction updates labour');
+check(end(dashboard($db,'yard',0,true)['margins'])['labour']==900,'Corrected rate flows through to margins');
+check(query($db,'SELECT cost_cents FROM attendance WHERE employee_id=? AND revision=1',[$dailyId])->fetchColumn()==37550,'Preserve original attendance revision');
+reject(fn()=>record($db,$admin,'attendance',['work_day'=>$today,"version_$dailyId"=>'1-1',"mark_$dailyId"=>'absent']));
+ob_start();
+require "$root/views/office/attendance.php";
+$html = ob_get_clean();
+check(str_contains($html,'R900.00'),'Updated attendance total displayed');
+check(str_contains($html,'<table class="attendance-register"') && substr_count($html,'class="attendance-row"')===2,'Attendance table roster');
+check(str_contains($html,'id="attendance-search"') && substr_count($html,'data-filter=')===4,'Roster filters');
+check(substr_count($html,'type="radio"')===4 && str_contains($html,'name="qty_'.$hourlyId.'"'),'Attendance inputs');
+$rateEdit = ['employee_id'=>$dailyId,'status'=>'active','job_role_id'=>$roles['Driver']]+$employeeData;
+record($db,$admin,'employee',['version'=>2,'rate_basis'=>'hour','rate'=>'75.00']+$rateEdit);
+$data = attendanceRegister($db,$today);
+check($data['unmarked']===1 && completedLabour($data)===null,'New basis needs quantity');
+record($db,$admin,'attendance',['work_day'=>$today,"version_$dailyId"=>'3-1',"mark_$dailyId"=>'present',"qty_$dailyId"=>'7.5']);
+record($db,$admin,'employee',['version'=>3,'rate_basis'=>'hour','rate'=>'80.00']+$rateEdit);
+check(attendanceRegister($db,$today)['labour']===60000,'Keep hours on hourly rate change');
+query($db,'UPDATE employee_versions SET recorded_at=CURRENT_DATE - INTERVAL 1 DAY WHERE employee_id=? AND version=1',[$dailyId]);
+query($db,"INSERT INTO attendance(work_day,employee_id,revision,employee_version,mark,quantity,cost_cents,actor)
+    VALUES(CURRENT_DATE - INTERVAL 1 DAY,?,1,1,'present',1,37550,?)",[$dailyId,$admin['id']]);
+check(attendanceRegister($db,date('Y-m-d',strtotime('yesterday')))['labour']===37550,'Future changes preserve earlier pay');
 echo "Operation, permission, authentication and view checks passed.\n";

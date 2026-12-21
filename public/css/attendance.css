@@ -1,0 +1,97 @@
+.attendance-tools, .attendance-tools > div, .attendance-tools a,
+.attendance-bar, .attendance-search, .attendance-filters {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.attendance-tools { justify-content: space-between; align-items: end; }
+.attendance-tools a { gap: 6px; min-height: 40px; font-size: 13px; }
+.attendance-tools .inline { flex: 1 1 295px; max-width: 420px; }
+.attendance-bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 14px 18px;
+  background: var(--navy);
+  color: white;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.attendance-total small { color: #d5e2ef; }
+.attendance-total strong { display: block; font-size: var(--metric-value); line-height: 1.3; }
+.attendance-filters { gap: 4px; }
+.attendance-filters button {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  padding: 6px 13px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #d5e2ef;
+  font-size: 12px;
+  font-weight: 500;
+}
+.attendance-filters strong { font-size: 17px; color: white; }
+.attendance-filters [data-filter="present"] strong { color: #99edcd; }
+.attendance-filters [data-filter="absent"] strong { color: #ffbdb2; }
+.attendance-filters [data-filter="unmarked"] strong { color: #ffe09d; }
+.attendance-filters button:hover, .attendance-filters [aria-pressed="true"] {
+  border-color: #7794ab;
+  background: #24445f;
+  color: white;
+}
+.attendance-bar .save-attendance { background: white; color: var(--navy); }
+.attendance-bar .save-attendance:hover { background: #e4f0fa; }
+.attendance-bar button:disabled { cursor: default; opacity: .7; }
+.attendance-search {
+  background: white;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  padding: 14px 16px;
+}
+.attendance-search input { flex: 1 1 225px; max-width: 370px; }
+.attendance-search small { margin-left: auto; color: var(--muted); }
+#attendance-clear { padding: 0; color: var(--blue); background: transparent; }
+#attendance .table { max-height: 65dvh; margin: 0; }
+.attendance-row td:first-child { min-width: 124px; overflow-wrap: anywhere; }
+.attendance-row fieldset { display: flex; gap: 5px; border: 0; margin: 0; padding: 0; }
+.attendance-row fieldset label {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  padding: 10px 9px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.attendance-row input[type=radio] { width: 15px; min-height: 15px; margin: 0; padding: 0; accent-color: currentColor; }
+.attendance-row fieldset label:hover { border-color: var(--blue); }
+.attendance-row label:has([value=present]:checked) { color: #105d49; border-color: #9cdbc5; background: #e5f6ef; }
+.attendance-row label:has([value=absent]:checked) { color: #933733; border-color: #f2bcb4; background: #ffebe9; }
+.attendance-row label:has(input[type=number]) { gap: 3px; color: var(--muted); font-size: 11px; }
+.attendance-row input[type=number] { min-width: 95px; max-width: 155px; padding: 6px 8px; }
+.attendance-row input:disabled { background: var(--wash); border-color: var(--line); }
+.attendance-row output { font-weight: 700; }
+.attendance-row[data-mark=present] output { color: #105d49; }
+.attendance-row[data-mark=absent] output { color: var(--muted); }
+@container (max-width: 660px) {
+  .attendance-register.responsive .attendance-row td:nth-child(4) { grid-column: 1 / -1; }
+  .attendance-register.responsive .attendance-row td:last-child { grid-column: 2; }
+  .attendance-row fieldset label { flex: 1; justify-content: center; }
+}
+@media (max-width: 1050px) {
+  .attendance-bar { padding: 12px; gap: 10px; }
+  .attendance-filters { order: 3; flex-basis: 100%; }
+  .attendance-filters button { padding: 4px; }
+}
+@media (max-width: 700px) {
+  .attendance-tools .inline { max-width: none; gap: 8px; }
+  .attendance-tools .inline button { width: auto; }
+  .attendance-tools { gap: 4px; }
+  .attendance-search { gap: 6px; }
+  .attendance-search input { max-width: none; }
+  .attendance-search small { margin-left: 0; }
+  .attendance-filters button { font-size: 11px; }
+  .attendance-filters strong { font-size: 16px; }
+  #attendance .table { max-height: none; }
+}

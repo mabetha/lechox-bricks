@@ -3,15 +3,17 @@ declare(strict_types=1);
 require_once __DIR__.'/purchasing.php';
 require_once __DIR__.'/materials.php';
 require_once __DIR__.'/employees.php';
+require_once __DIR__.'/attendance.php';
 require_once __DIR__.'/customers.php';
 require_once __DIR__.'/stock.php';
+require_once __DIR__.'/hourly.php';
 require_once __DIR__.'/mixture-usage.php';
 
 function permitted(string $role, string $action): bool
 {
     return match ($action) {
-        'produce', 'dispatch', 'receive' => in_array($role, ['admin', 'manager', 'supervisor'], true),
-        'customer', 'employee', 'job_role', 'order', 'cancel', 'adjust', 'pricing', 'selling', 'mixture', 'material_adjust' => in_array($role, ['admin', 'manager'], true),
+        'hour_count', 'produce', 'dispatch', 'receive' => in_array($role, ['admin', 'manager', 'supervisor'], true),
+        'customer', 'attendance', 'employee', 'job_role', 'order', 'cancel', 'adjust', 'pricing', 'recalculate', 'selling', 'mixture', 'material_adjust' => in_array($role, ['admin', 'manager'], true),
         'create', 'toggle', 'reset' => $role === 'admin',
         default => false,
     };
@@ -104,14 +106,23 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
         if (!$user || !permitted($user['role'], $action)) {
             throw new DomainException('You do not have permission for this action.');
         }
-        $product = $units = $orderId = $bags = $price = $productionDate = null;
+        $product = $units = $orderId = $bags = $price = $productionDate = $productionHour = null;
         $rateId = $crusher = $sand = null;
         $mixtureId = $mixCount = null;
         $createdRole = null;
         $entries = [];
         switch ($action) {
+            case 'hour_count':
+                saveHourlyCounts($db, (int)$user['id'], $data);
+                $db->commit();
+                return null;
+
             case 'job_role':
                 [$note, $createdRole] = saveJobRole($db, $data);
+                break;
+
+            case 'attendance':
+                $note = saveAttendance($db, (int)$user['id'], $data);
                 break;
 
             case 'employee':
@@ -155,6 +166,10 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
                 $note = "R$selling per unit from $effective";
                 break;
 
+            case 'recalculate':
+                [$rateId, $note] = recalculateMaterials($db, $data);
+                break;
+
             case 'pricing':
                 $rateId = saveRates($db, $user['id'], $data);
                 $note = "Saved price list #$rateId";
@@ -171,6 +186,14 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
                     if (!$date || $date->format('Y-m-d') !== $productionDate
                         || $productionDate < '0001-01-01' || $productionDate > date('Y-m-d')) {
                         throw new DomainException('Choose a valid production date on or before today.');
+                    }
+                    if (($data['production_hour'] ?? '') !== '') {
+                        $hour = (string)$data['production_hour'];
+                        if (!preg_match('/^(?:[01]?[0-9]|2[0-3])$/D', $hour)
+                            || ($productionDate === date('Y-m-d') && (int)$hour > (int)date('G'))) {
+                            throw new DomainException('Choose a production hour that has already started.');
+                        }
+                        $productionHour = (int)$hour;
                     }
                     $useRecipe = ($data['mixture_id'] ?? '') !== '';
                     $bags = decimalInput($data, 'cement_bags', false, $useRecipe ? 6 : 2);
@@ -244,9 +267,9 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
                 break;
         }
         $activityId = insertId($db, 'INSERT INTO activity(actor,action,product,units,order_id,note,cement_bags,bag_price,production_date,
-            rate_id,crusher_tonnes,sand_volume,mixture_id,mix_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            rate_id,crusher_tonnes,sand_volume,mixture_id,mix_count,production_hour) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$user['id'], $action, $product, $units, $orderId, $note, $bags, $price, $productionDate, $rateId, $crusher, $sand,
-             $mixtureId, $mixCount]);
+             $mixtureId, $mixCount, $productionHour]);
         postMaterials($db, $activityId, $entries);
         $db->commit();
         return $createdRole;

@@ -6,7 +6,7 @@
 }
 .margin-toolbar { justify-content: space-between; margin-bottom: var(--gap); }
 .margin-toolbar small { letter-spacing: .12em; }
-.margin-toolbar h2 { margin: 4px 0 0; font-size: 20px; }
+.margin-toolbar h2 { margin: 4px 0 0; font-size: var(--panel-title); }
 .report-date { gap: 6px; }
 .report-date input { width: auto; }
 .report-date a { padding: 9px 11px; background: white; border: 1px solid var(--line); font-size: 13px; }
@@ -19,7 +19,7 @@
 }
 .margin-summary .metric { border-top: 3px solid #b6cadd; }
 .margin-summary .metric:nth-child(n+3) { border-top-color: var(--blue); }
-.margin-summary strong { margin-top: 6px; font-size: clamp(20px,2vw,28px); }
+.margin-summary strong { margin-top: 6px; font-size: var(--metric-value); }
 .margin-summary + p { font-size: 13px; }
 .selling-cards { align-items: start; }
 .selling-cards .product-name img { width: 58px; height: 44px; }
