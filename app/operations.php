@@ -1,5 +1,9 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/videos.php';
+require_once __DIR__.'/invoices.php';
+require_once __DIR__.'/quotations.php';
+require_once __DIR__.'/usernames.php';
 require_once __DIR__.'/purchasing.php';
 require_once __DIR__.'/materials.php';
 require_once __DIR__.'/employees.php';
@@ -13,8 +17,8 @@ function permitted(string $role, string $action): bool
 {
     return match ($action) {
         'hour_count', 'produce', 'dispatch', 'receive' => in_array($role, ['admin', 'manager', 'supervisor'], true),
-        'customer', 'attendance', 'employee', 'job_role', 'order', 'cancel', 'adjust', 'pricing', 'recalculate', 'selling', 'mixture', 'material_adjust' => in_array($role, ['admin', 'manager'], true),
-        'create', 'toggle', 'reset' => $role === 'admin',
+        'quote', 'accept_quote', 'decline_quote', 'payment', 'customer', 'attendance', 'employee', 'job_role', 'order', 'cancel', 'adjust', 'pricing', 'recalculate', 'selling', 'mixture', 'material_adjust' => in_array($role, ['admin', 'manager'], true),
+        'supplier', 'create', 'toggle', 'reset', 'rename_user', 'save_video', 'delete_video' => $role === 'admin',
         default => false,
     };
 }
@@ -36,14 +40,16 @@ function passwordHash(string $password): string
     return password_hash($password, PASSWORD_DEFAULT);
 }
 
-function createAccount(PDO $db, string $email, string $role, string $password): void
+function createAccount(PDO $db, string $email, string $role, string $password, ?string $username = null): string
 {
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190
         || !in_array($role, ['admin', 'manager', 'supervisor'], true)) {
         throw new DomainException('Check the email and role.');
     }
-    query($db, 'INSERT INTO users(email,role,password_hash) VALUES(?,?,?)',
-        [$email, $role, passwordHash($password)]);
+    $username = staffUsername($username ?? defaultUsername($email));
+    query($db, 'INSERT INTO users(email,username,role,password_hash) VALUES(?,?,?,?)',
+        [$email, $username, $role, passwordHash($password)]);
+    return $username;
 }
 
 function manageAccount(PDO $db, int $actor, string $action, array $data): string
@@ -51,20 +57,26 @@ function manageAccount(PDO $db, int $actor, string $action, array $data): string
     if ($action === 'create') {
         $email = field($data, 'email', 190);
         $role = field($data, 'role');
-        createAccount($db, $email, $role, $data['password'] ?? '');
-        return "$email ($role)";
+        $username = createAccount($db, $email, $role, $data['password'] ?? '', $data['username'] ?? null);
+        return "$username ($role)";
     }
     $target = query($db, 'SELECT * FROM users WHERE id=? FOR UPDATE', [(int)field($data, 'user')])->fetch();
+    if ($target && $action === 'rename_user') {
+        $name = staffUsername(field($data, 'username', 48));
+        if ($name === $target['username']) throw new DomainException('Enter a different username.');
+        query($db, 'UPDATE users SET username=? WHERE id=?', [$name, $target['id']]);
+        return $target['username'].' → '.$name;
+    }
     if (!$target || $target['id'] == $actor) {
         throw new DomainException('Select another account.');
     }
     if ($action === 'reset') {
         query($db, 'UPDATE users SET password_hash=?,version=version+1 WHERE id=?',
             [passwordHash($data['password'] ?? ''), $target['id']]);
-        return $target['email'];
+        return $target['username'];
     }
     query($db, 'UPDATE users SET active=NOT active,version=version+1 WHERE id=?', [$target['id']]);
-    return $target['email'] . ($target['active'] ? ' disabled' : ' enabled');
+    return $target['username'] . ($target['active'] ? ' disabled' : ' enabled');
 }
 
 function decimalInput(array $data, string $key, bool $allowZero = false, int $places = 2): string
@@ -109,7 +121,7 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
         $product = $units = $orderId = $bags = $price = $productionDate = $productionHour = null;
         $rateId = $crusher = $sand = null;
         $mixtureId = $mixCount = null;
-        $createdRole = null;
+        $result = null;
         $entries = [];
         switch ($action) {
             case 'hour_count':
@@ -118,7 +130,7 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
                 return null;
 
             case 'job_role':
-                [$note, $createdRole] = saveJobRole($db, $data);
+                [$note, $result] = saveJobRole($db, $data);
                 break;
 
             case 'attendance':
@@ -158,12 +170,14 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
                     throw new DomainException('Choose an effective date on or before today.');
                 }
                 $selling = decimalInput($data, 'selling_price');
+                $transport = decimalInput($data + ['transport_cost'=>'0'],'transport_cost',true);
+                brickPricing(['unit_price'=>$selling,'transport_cost'=>$transport]);
                 if (!query($db, 'SELECT 1 FROM stock WHERE product=?', [$product])->fetchColumn()) {
                     throw new DomainException('Choose an existing product.');
                 }
-                query($db, 'INSERT INTO selling_prices(product,price,effective_on,actor) VALUES(?,?,?,?)',
-                    [$product,$selling,$effective,$user['id']]);
-                $note = "R$selling per unit from $effective";
+                query($db, 'INSERT INTO selling_prices(product,price,transport_cost,effective_on,actor) VALUES(?,?,?,?,?)',
+                    [$product,$selling,$transport,$effective,$user['id']]);
+                $note = "R$selling plus R$transport transport per unit from $effective";
                 break;
 
             case 'recalculate':
@@ -225,6 +239,31 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
                 changeStock($db, $product, $units);
                 break;
 
+            case 'quote':
+                $quoteId = issueQuotation($db,(int)$user['id'],$data);
+                $note = quotationNumber($quoteId);
+                $result = ['quotation'=>$quoteId];
+                break;
+
+            case 'accept_quote':
+            case 'decline_quote':
+                $quoteId = filter_var($data['quotation'] ?? '',FILTER_VALIDATE_INT);
+                if (!$quoteId) throw new DomainException('Select a quotation.');
+                $orderId = resolveQuotation($db,$quoteId,$action === 'accept_quote');
+                $note = quotationNumber($quoteId);
+                $result = ['order'=>$orderId];
+                break;
+
+            case 'supplier':
+                $note = saveSupplier($db,$data);
+                break;
+
+            case 'payment':
+                $orderId = filter_var($data['order'] ?? null,FILTER_VALIDATE_INT);
+                if (!$orderId) throw new DomainException('Choose an order.');
+                $note = recordPayment($db,(int)$user['id'],$orderId,$data);
+                break;
+
             case 'customer':
                 $note = saveCustomer($db, $data, ($data['customer_id'] ?? '') !== '')['name'];
                 break;
@@ -239,6 +278,11 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
                 }
                 $orderId = insertId($db, 'INSERT INTO orders(customer_id,customer,product,units) VALUES(?,?,?,?)',
                     [$customer['id'], $note, $product, $units]);
+                if (isset($data['unit_price']) || isset($data['transport_cost'])) {
+                    [$selling,$transport] = brickPricing($data);
+                    query($db,'INSERT INTO order_pricing(order_id,selling_cents,transport_cents) VALUES(?,?,?)',
+                        [$orderId,$selling,$transport]);
+                }
                 break;
 
             case 'cancel':
@@ -247,6 +291,9 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
                 $orderId = $order['id'];
                 $product = $order['product'];
                 if ($action === 'cancel') {
+                    if (query($db,'SELECT id FROM paid_invoices WHERE order_id=?',[$orderId])->fetchColumn()) {
+                        throw new DomainException('This order has a paid invoice. Resolve the payment before cancelling.');
+                    }
                     $note = field($data, 'reason');
                     query($db, 'UPDATE orders SET cancelled=TRUE WHERE id=?', [$orderId]);
                     break;
@@ -260,7 +307,13 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
                 query($db, 'UPDATE orders SET shipped=shipped+? WHERE id=?', [$units, $orderId]);
                 break;
 
+            case 'save_video':
+            case 'delete_video':
+                $note = manageVideo($db, $action, $data);
+                break;
+
             case 'create':
+            case 'rename_user':
             case 'toggle':
             case 'reset':
                 $note = manageAccount($db, $user['id'], $action, $data);
@@ -272,7 +325,7 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
              $mixtureId, $mixCount, $productionHour]);
         postMaterials($db, $activityId, $entries);
         $db->commit();
-        return $createdRole;
+        return $result;
     } catch (Throwable $error) {
         $db->rollBack();
         throw $error;

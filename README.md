@@ -1,6 +1,6 @@
 # Lechox Bricks
 
-The public website and staff office use PHP 8.3, vanilla CSS and JavaScript. Only the staff office connects to MySQL or MariaDB. Use **public/** as the document root. Serving the repository root could expose configuration files.
+The public website and staff office use PHP 8.3, vanilla CSS and JavaScript. The staff office uses MySQL or MariaDB. The homepage reads published videos and skips the video section if the database is unavailable. Use **public/** as the document root. Serving the repository root could expose configuration files.
 
 ## Run locally
 
@@ -20,6 +20,30 @@ Open [the website](http://127.0.0.1:8078/) or [the staff office](http://127.0.0.
 
 Stop with `docker compose stop`. Data persists in the mysql_office_records volume. Removing that volume deletes all records.
 
+## Homepage videos
+
+Admins can open **Website → Videos** in the office to add, edit, hide or remove YouTube links. Use a YouTube Shorts URL for portrait playback. Published videos appear in ascending position order, with older entries first for ties. Reload the homepage to see changes. Setup adds the three initial clips only when creating the table.
+
+## Customer quotations
+
+Admins and managers can open **Commercial → Quotations** or choose **Quote** next to a customer. Configure the supplier under **Orders & dispatch → Invoice settings** first. Each numbered quotation covers one product and defaults to 14 days. Confirm the unit price, units, validity and optional collection or delivery terms. The price includes VAT when the supplier is registered. Download or print the quotation from its document page.
+
+**Customers → History → Quotations** lists that customer's quotations. Use **Record decision** on an open quotation to mark it declined or convert it once into an unpaid order. Expired quotations cannot be converted. Quoting does not reserve stock or record revenue. A converted order suggests the agreed quotation price when taking payment. Issue a new quotation if terms change.
+
+## Payments and invoices
+
+An admin sets the legal supplier name, address and VAT status in **Orders & dispatch → Invoice settings**. Enter the registered VAT number for a VAT vendor. The app checks the format, not registration with SARS. Confirm the LB invoice series is unused before issuing invoices.
+
+Managers and admins can select **Mark as paid** on an order. Check the customer billing address, customer VAT number if registered, agreed final unit price, full amount received, date, payment method and receipt reference. The suggested price comes from the selling price effective on the order date. For VAT vendors the entered price includes 15% VAT. Other suppliers issue ordinary invoices without VAT. Payment is recorded manually. No money is collected and no email is sent.
+
+Confirmation creates one permanent numbered invoice per order. Select **Download PDF** or reopen it from Paid orders. For text outside the embedded font or an unusually long address, use the print fallback and select Save as PDF. Existing orders show Unpaid until a payment is recorded here. Check historical receipts before recording a payment to avoid duplicating an invoice issued elsewhere. Fully cancelled orders cannot be paid. If the remaining units were cancelled, only shipped units are billed. Payment leaves dispatch and stock unchanged. The app does not handle part payments, refunds, credit notes or cancelling paid orders.
+
+For VAT vendors, check the [SARS invoice deadline](https://www.sars.gov.za/businesses-and-employers/government/tax-invoices/) separately when payment follows supply. This workflow only issues an invoice on payment confirmation.
+
+### Customer history
+
+Managers and admins can open **Customers → History** or use the customer history link on an order. Orders are grouped by customer ID, including orders placed before a name change. Expand dispatch details for quantities, references and cancellations. **Show invoices only** lists paid invoices with payment references and links to view or download the original billing details. Totals cover all pages. PDFs are generated on demand behind staff sign-in.
+
 ## Daily workflow
 
 The Compose web service runs the repeatable schema setup before Apache starts. After updating the project, run `docker compose up -d --build`. For installations outside Compose, run `php bin/setup.php` with the schema owner before serving updated code.
@@ -29,15 +53,17 @@ The Compose web service runs the repeatable schema setup before Apache starts. A
 | View stock, orders and yard activity | Yes | Yes | Yes |
 | Record production batches and dispatches | Yes | Yes | Yes |
 | Set purchasing prices, place orders, cancel outstanding units and correct stock | No | Yes | Yes |
-| Create, disable, reactivate and reset staff accounts | No | No | Yes |
+| Create, rename, disable, reactivate and reset staff accounts | No | No | Yes |
+
+Staff sign in with email and password. The header and activity reports show each account’s current username. Admins can edit usernames in **Staff accounts**. Existing accounts start with a username based on their email prefix. A numbered suffix distinguishes duplicates.
 
 1. Enter initial counts with **Adjust finished stock** and the reason “Opening balance”. All quantities are individual bricks or pavers, including paving orders.
 2. In **Purchasing**, save cement per bag, crusher per tonne, transport per load, tonnes per load and sand per 10 m³ truck in rand. Use 1 tonne for transport billed per tonne. The default 2% sieving loss leaves 9.8 m³ usable per truck. Usable sand costs the full truck price divided by usable volume. Saving prices creates a new price list.
-   Use **Hourly production** to enter counts for each product from 06:00 to 18:00 SAST. The last slot is 17:00–18:00. Leave unused cells blank and enter zero for a recorded stop. Save throughout the day. Corrections replace the count in the report and remain visible in Activity. This performance sheet has no inventory effect. Record the actual batch once in **Production & stock** for stock and costs.
+   Use **Hourly production** to choose a date and select a product once for the 06:00 to 18:00 SAST shift. The sheet opens on the last product saved for that date, or Maxi bricks on a new day. Save before switching products. The last slot is 17:00–18:00. Leave unused cells blank and enter zero for a recorded stop. Save throughout the day. Corrections replace the count in the report and remain visible in Activity. This performance sheet has no inventory effect. Record the actual batch once in **Production & stock** for stock and costs.
 
    For hourly batch costing in **Production & stock**, select the production hour (South African time) and enter only that hour’s output and materials per product. The form defaults to the hour when opened. Use **Whole batch · no hour** for untimed production. Avoid entering a daily total again. **Hourly production** groups entries by hour and product for the selected date. The average includes only hours with recorded output, including any partial hour.
 
-   In **Production & stock**, enter the batch, production date, units, bags, crusher tonnes and usable sand volume after sieving. Use zero for unused crusher or sand. The latest saved prices apply to new entries including backdated batches. Saved batches keep their price list. Before the first setup, only cement is costed. Managers and admins can choose **Recalculate costs** in **Cost by batch** to preview and apply current crusher, transport and sand prices once to an unpriced batch with complete quantities. This preserves the original cement price and inventory balances and logs the change in Activity. Already priced batches retain their rates. Recalculation includes the latest complete attendance for the production date. Managers see daily labour divided across all batches in proportion to units produced, with any fractional cents reconciled across the day. Supervisors see material costs only. All bricks and pavers cure until the production date plus seven calendar days in South African time. Backdated batches follow the same rule. Orders may be placed in advance. Only finished units count toward dispatch and stock corrections.
+   In **Production & stock**, enter the batch, production date, units, bags, crusher tonnes and usable sand volume after sieving. Use zero for unused crusher or sand. The latest saved prices apply to new entries including backdated batches. Saved batches keep their price list. Before the first setup, only cement is costed. Managers and admins can choose **Recalculate costs** in **Cost by batch** to preview and apply current crusher, transport and sand prices once to an unpriced batch with complete quantities. This preserves the original cement price and inventory balances and logs the change in Activity. Already priced batches retain their rates. Recalculation includes the latest complete attendance for the production date. Managers see production labour divided across all batches in proportion to units produced, with any fractional cents reconciled across the day. Supervisors see material costs only. All bricks and pavers cure until the production date plus seven calendar days in South African time. Backdated batches follow the same rule. Orders may be placed in advance. Only finished units count toward dispatch and stock corrections.
 3. Managers and admins can add or edit customers with a required phone number, optional email, Greater Letaba village and address details under **Commercial → Customers**. Start an order from a customer row or use **Orders & dispatch → Create an order → Choose customer**. Search by name, phone or email, or add a customer in the popup. New contacts entered here are saved when the order is submitted. Existing orders retain the original name. The migration groups legacy orders by exact customer name. Use one order per product. Orders record demand without reserving physical stock.
 4. Record each load with its dispatch reference. Partial loads reduce both stock and outstanding units. Cancelling an order closes only its remaining units. Completed dispatches stay in the history. Stock corrections do not undo dispatch records.
 5. Review daily totals and stock shortfalls on Overview. Activity records actor, time in South African time, quantities and references. Supervisors see operational history. Managers and admins also see staff administration events.
@@ -70,13 +96,21 @@ Saving production deducts the confirmed bags, tonnes and usable m³, even withou
 
 ## Selling prices and production margins
 
-Admins and managers set a rand price per brick or paver under **Prices & margins**. Each product uses the most recent effective date on or before its production date. For changes on the same effective date, the last saved price wins. Backdated changes recalculate the affected days. Prices are private to staff with management access.
+Admins and managers set selling price and transport per brick or paver under **Prices & margins**. Margins, Overview values and new quotation defaults use selling price plus transport. New orders copy both rates for payment. Accepted quotations already use their agreed unit price, so transport defaults to zero on those orders. Each product uses the most recent effective date on or before its production date. For changes on the same effective date, the last saved price wins. Backdated changes recalculate the affected days. Prices are private to staff with management access.
 
-Overview shows today's estimate. Choose another production date in Prices & margins. Profit per unit is selling price less the combined cost of materials, crusher delivery and allocated labour divided by units produced. Daily profit is the sum of estimated sales value less those costs. Margin is profit divided by estimated sales value, expressed as a percentage. A missing price or incomplete batch cost leaves the affected profit and combined daily margin unavailable. Estimates assume every unit produced sells at list price and exclude overheads. Missing or incomplete attendance leaves a labelled materials-only estimate. They do not represent payments or actual sales.
+Overview shows managers and admins the value of all available and curing products at current selling prices. Stock remains included until dispatched, regardless of its production date or pending orders. The selected period’s production chart uses selling prices effective on each production date. These estimates include curing units and do not measure sales or payments. Raw stock is valued at the latest purchasing prices, including crusher transport and the cost of usable sand after sieving. A missing price for a nonzero quantity leaves the relevant total unavailable.
+
+Overview defaults to the last seven days. Choose Today, Last 30 days, This month or an inclusive custom range. Production uses work dates, dispatches and activity use recording dates, and stock and open orders stay current.
+
+Under **Commercial → Profit & Loss**, managers and admins can choose a separate date range to see estimated profit or loss on invoices paid during the period, excluding VAT. Each product’s cost per unit is total recorded production cost divided by units made in the range. With no output for that product, the report uses its most recent earlier production day. Missing batch costs block the result. Incomplete registers include only recorded wages. Stacking, delivery, sand sieving and production pay on days without output are deducted separately by work date. Other overheads are excluded.
+
+The price cards show estimated profit per unit and percentage margin at current prices including transport. Each card shows the latest production cost date on or before the selected day and flags any excluded labour. The daily report uses the prices effective on the selected production day. Profit per unit is selling price less the combined cost of materials, crusher delivery and allocated labour divided by units produced. Daily profit is the sum of estimated sales value less those costs. Margin is profit divided by estimated sales value, expressed as a percentage. A missing price or incomplete batch cost leaves the affected profit and combined daily margin unavailable. Estimates assume every unit produced sells at list price and exclude overheads. Missing or incomplete attendance leaves a labelled materials-only estimate. They do not represent payments or actual sales.
 
 ## Employees
 
 Admins and managers can add and update employee names, job roles, agreed rates in rand and pay basis under Employees. Choose hour, day, week, month or unit produced. Mark employees inactive when they leave. The directory keeps previous versions with the time and staff account for each change. Supervisors cannot access employee information. Employee records do not grant dashboard access, create payroll or change production margins.
+
+Choose **Employees → History** for an employee’s work dates, pay and profile changes. Each date shows the latest attendance, including duty rates and quantities. **Earlier entries** keeps superseded records separate. Select a work date to open that day's register. Only production pay goes into production costs.
 
 ## Job roles
 
@@ -88,6 +122,8 @@ See [GitHub Actions deployment](deploy/GITHUB.md) or [manual ZIP installation](d
 
 ### Attendance and daily labour
 
-Managers and admins can add staff under **People → Employee register**, then mark the **Attendance register** for a chosen day. The roster uses the latest active employee record as of that day. Employees appear from the date they were added. Save attendance to record costs. Same-day pay rate corrections update attendance and production costs. Later rate changes leave earlier workdays unchanged. Original attendance revisions remain available for audit. If the pay basis changes to hours, units or paid days, confirm attendance with the new quantity. Unmarked employees are excluded. An absence contributes zero to this attendance-based estimate.
+Managers and admins can add staff under **People → Employees**, then mark the **Attendance register** for a chosen day. The roster uses the latest active employee record as of that day. For dates before registration, active employees appear as optional rows using their first recorded rate. Leaving these rows blank preserves completed labour totals. Marking them includes the backdated shift in costs. Save attendance to record costs. Same-day pay rate corrections update attendance and production costs. Later rate changes leave earlier workdays unchanged. Original attendance revisions remain available for audit. If the pay basis changes to hours, units or paid days, confirm attendance with the new quantity. Unmarked employees are excluded. An absence contributes zero to this attendance-based estimate.
 
-Present employees cost one daily rate, hours worked times the hourly rate, or units produced times the piece rate. For a weekly or monthly rate, enter the paid working days in the corresponding period. The rate is divided by those days and rounded to cents per person. Daily labour appears once across all products in Production & stock and Prices & margins. Estimated profit after labour appears when attendance, material costs and selling prices are complete. These estimates exclude overheads, paid leave adjustments and overtime premiums.
+Use **Set duties** to select production, brick stacking, delivery, sand sieving, or any combination for one employee on the selected date. Enter a role and rate for each duty, then **Apply duties** and **Save attendance**. Choose **Unit sieved** for sand or **Brick** for brick piecework and enter the number handled. Custom duties replace the default pay for that date. A worker earning R220 for production and R100 for stacking counts once and earns R320. Custom rates are saved with the shift and stay independent of employee profile edits. **Use default role** returns to the profile rate. Attendance includes all pay. Only Production pay goes into batch costs and margins. Stacking, delivery and sand sieving appear separately in Profit & Loss. Standard shifts without custom duties count as production. No inventory movement or order dispatch is created by recording pay.
+
+Present employees cost one daily rate, hours worked times the hourly rate, or units produced times the piece rate. For a weekly or monthly rate, enter the paid working days in the corresponding period. The rate is divided by those days and rounded to cents per person. Production labour appears once across all products in Production & stock and Prices & margins. Estimated profit after labour appears when attendance, material costs and selling prices are complete. These estimates exclude overheads, paid leave adjustments and overtime premiums.

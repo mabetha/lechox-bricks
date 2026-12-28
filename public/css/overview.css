@@ -51,7 +51,7 @@
 .stock-split { display: block; width: 100%; height: 18px; background: var(--wash); margin: 27px 0 16px; }
 .overview-charts .ready { --tone: #17816b; fill: var(--tone); }
 .overview-charts .waiting { --tone: #dda037; fill: var(--tone); }
-.stock-key { font-size: 13px; padding-block: 12px; }
+.stock-key { flex-wrap: wrap; overflow-wrap: anywhere; font-size: 13px; padding-block: 12px; }
 .stock-key + .stock-key { border-top: 1px solid var(--line); }
 .stock-key::before { content: ""; width: 10px; height: 10px; background: var(--tone); }
 .stock-key strong { margin-left: auto; font-size: 16px; }
@@ -63,3 +63,32 @@
   .chart-scale { margin-right: 6px; font-size: 10px; }
   .bar-day { font-size: 10px; }
 }
+
+.overview-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: var(--gap);
+  margin-top: var(--gap);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.overview-values section { margin: 0; }
+.overview-values .chart-heading a { font-size: 13px; }
+.overview-values .chart-value { color: var(--blue); margin: 10px 0 4px; }
+.overview-values section:last-child .chart-value { color: #146951; }
+.overview-values dl { margin: 14px 0 0; font-size: 13px; }
+.overview-values dl > div { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.overview-values dd { margin-left: auto; font-weight: 650; }
+
+.overview-filter, .overview-filter .period-switch, .period-profit .chart-heading {
+  display: flex;
+  flex-wrap: wrap;
+}
+.overview-filter { gap: 12px; align-items: end; margin-bottom: var(--gap); }
+.overview-filter label { display: grid; gap: 4px; min-width: 0; }
+.overview-filter .period-switch { margin-left: auto; align-self: center; }
+.profit-lines { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(300px,100%),1fr)); gap: var(--gap); }
+.profit-lines dl div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; }
+.profit-lines dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.period-profit p { font-size: 14px; margin: 10px 0 0; }
+.period-profit .negative { color: #ae3026; }

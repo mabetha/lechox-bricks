@@ -449,6 +449,55 @@ article p,#about p {
   margin-bottom: 22px;
 }
 
+.video-group + .video-group {
+  margin-top: 44px;
+  padding-top: 32px;
+  border-top: 1px solid #cddae5;
+}
+
+.video-group .label {
+  margin: 0 0 20px;
+}
+
+.video-grid {
+  --maximum: 640px;
+  --ratio: 16 / 9;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 36px 24px;
+}
+
+#shorts + .video-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  --maximum: 250px;
+  --ratio: 9 / 16;
+}
+
+.video-card {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, var(--maximum));
+  min-width: 0;
+}
+
+.video-card h4 {
+  margin: 16px 0;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.video-card .btn {
+  margin-top: auto;
+}
+
+.video-card iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--ratio);
+  border: 0;
+  background: var(--ink);
+}
+
 .gallery {
   display: grid;
   position: relative;

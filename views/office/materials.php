@@ -85,7 +85,7 @@ $load = $data['rates']['load_tonnes'] ?? '';
             <?php if ($row['material'] === 'sand'): ?> · <?= e(amount($row['loss_pct'])) ?>% loss<?php endif ?>
           <?php elseif ($row['production_date']): ?><br>Produced <?= e($row['production_date']) ?><?php endif ?>
         </td>
-        <td><?= e($row['email']) ?></td>
+        <td><?= e($row['username']) ?></td>
       </tr>
     <?php endforeach ?>
     <?php if (!$data['movements']): ?><tr><td colspan="7">No deliveries or production deductions recorded yet.</td></tr><?php endif ?>

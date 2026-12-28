@@ -5,7 +5,8 @@ function startOffice(): void
 {
     header('X-Robots-Tag: noindex, nofollow');
     header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-    header('Referrer-Policy: no-referrer');
+    // cPanel hotlink protection checks the referring page for office images.
+    header('Referrer-Policy: same-origin');
     ini_set('session.use_strict_mode', '1');
     session_name('lechox_staff');
     session_set_cookie_params([
@@ -25,7 +26,7 @@ function startOffice(): void
 function currentUser(PDO $db): ?array
 {
     if (!isset($_SESSION['id'])) return null;
-    return query($db, 'SELECT id,email,role,version FROM users WHERE active=TRUE AND id=? AND version=?',
+    return query($db, 'SELECT id,username,role,version FROM users WHERE active=TRUE AND id=? AND version=?',
         [$_SESSION['id'], $_SESSION['version']])->fetch() ?: null;
 }
 

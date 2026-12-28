@@ -37,3 +37,11 @@
   .report-date input { flex: 1 1 150px; }
   .report-date button { flex-grow: 1; }
 }
+.card-margin { background: var(--wash); padding: 12px; margin: 0 0 8px; font-size: 13px; }
+.card-margin div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.card-margin div + div { margin-top: 6px; }
+.card-margin dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.card-margin div:last-child { border-top: 1px solid var(--line); padding-top: 8px; font-size: 15px; font-weight: 700; }
+.selling-cards .cost-basis { font-size: 12px; }
+.card-margin .positive { color: #146951; }
+.card-margin .negative { color: #a5362d; }

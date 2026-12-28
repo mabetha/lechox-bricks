@@ -1,11 +1,10 @@
 <?php
 $reportDate = new DateTimeImmutable($data['day']);
 $today = date('Y-m-d');
-$dailyProducts = array_column($data['margins'], null, 'product');
 $total = $data['margins'] ? $data['margins'][array_key_last($data['margins'])] : null;
 ?>
-<link rel="stylesheet" href="/css/margins.css">
-<script src="/js/margins.js" defer></script>
+<link rel="stylesheet" href="/css/margins.css?v=cards1">
+<script src="/js/margins.js?v=transport3" defer></script>
 <div class="margin-toolbar">
   <div>
     <small>DAILY PRODUCTION</small>
@@ -41,15 +40,19 @@ $total = $data['margins'] ? $data['margins'][array_key_last($data['margins'])] :
 <?php if ($manager) require __DIR__.'/labour.php' ?>
 
 <div class="section-heading">
-  <h2>Current selling prices</h2>
+  <h2>Current selling prices &amp; margins</h2>
   <a href="?page=purchasing">Purchasing <?php icon('arrow') ?></a>
 </div>
-<p>Prices are per brick or paver. A backdated price changes estimates from its effective date until the next price change.</p>
+<p>Transport is added to the selling price per brick or paver. Card margins compare current prices with the latest production costs on or before the selected date. A backdated price changes estimates from its effective date until the next price change.</p>
 <div class="columns selling-cards">
   <?php foreach ($products as $slug=>$product): ?>
     <?php
       $current = $data['selling'][$slug] ?? null;
-      $production = $dailyProducts[$slug] ?? null;
+      $production = $data['cardCosts'][$slug] ?? null;
+      $cost = $production['unit_cost'] ?? null;
+      $price = $current['delivered_price'] ?? null;
+      $profit = $cost !== null && $price !== null ? round($price - $cost,4) : null;
+      $tone = $profit === null || $profit == 0 ? '' : ($profit < 0 ? 'negative' : 'positive');
     ?>
     <section>
       <div class="product-name">
@@ -57,13 +60,32 @@ $total = $data['margins'] ? $data['margins'][array_key_last($data['margins'])] :
         <h2><?= e($product['name']) ?></h2>
       </div>
       <p class="current-price"><?= $current ? 'R'.e($current['price']).' from '.date('d M Y',strtotime($current['effective_on'])) : 'No selling price set' ?></p>
+      <?php if ($current): ?>
+        <p>Transport per unit R<?= e($current['transport_cost']) ?><br><strong>Total per unit R<?= e($current['delivered_price']) ?></strong></p>
+      <?php endif ?>
+      <dl class="card-margin">
+        <div><dt>Production cost per unit</dt><dd><?= $cost === null ? '—' : 'R'.number_format($cost,4) ?></dd></div>
+        <div><dt>Profit per unit</dt><dd class="<?= $tone ?>"><?= $profit === null ? '—' : ($profit < 0 ? '−' : '').'R'.number_format(abs($profit),4) ?></dd></div>
+        <div><dt>Estimated margin</dt><dd class="<?= $tone ?>"><?= $profit === null ? '—' : number_format(100*$profit/$price,2).'%' ?></dd></div>
+      </dl>
+      <p class="cost-basis">
+        <?php if (!$production): ?>
+          No production recorded by <?= e($reportDate->format('d M Y')) ?>.
+        <?php else: ?>
+          <?= e(date('d M Y',strtotime($production['date']))) ?> ·
+          <?= $cost === null ? 'Missing material costs' : ($production['materials_only'] ? 'Materials only, labour excluded' : 'Materials and production labour') ?>
+        <?php endif ?>
+      </p>
       <details <?= !$current ? 'open' : '' ?>>
         <summary><?= $current ? 'Edit price' : 'Set price' ?></summary>
-        <form method="post" data-day="<?= e($data['day']) ?>" data-cost="<?= e($production['unit_cost'] ?? '') ?>">
+        <form method="post" data-day="<?= e($production['date'] ?? $data['day']) ?>" data-cost="<?= e($cost ?? '') ?>">
           <?php fields('selling') ?>
           <input type="hidden" name="product" value="<?= e($slug) ?>">
           <label>Selling price per unit (R)
             <input type="number" name="selling_price" inputmode="decimal" required min="0.01" max="999999.99" step="0.01" placeholder="0.00" value="<?= e($current['price'] ?? '') ?>">
+          </label>
+          <label>Transport per unit (R)
+            <input type="number" name="transport_cost" inputmode="decimal" required min="0" max="999999.99" step="0.01" value="<?= e($current['transport_cost'] ?? '0.00') ?>">
           </label>
           <label>Effective from
             <input type="date" name="effective_on" required value="<?= $today ?>" min="0001-01-01" max="<?= $today ?>">

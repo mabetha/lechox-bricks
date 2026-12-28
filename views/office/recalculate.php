@@ -38,7 +38,7 @@ $dialogId = 'recalculate-'.$batch['id'];
       <?php if ($share === null): ?>
         <small><a href="?page=attendance&amp;day=<?= e($batch['produced_on']) ?>">Complete attendance</a> to include labour.</small>
       <?php else: ?>
-        <small>Daily labour is shared by units produced and updates with attendance corrections.</small>
+        <small>Production labour is shared by units produced and updates with attendance corrections.</small>
       <?php endif ?>
       <small>Stock and material balances stay unchanged.</small>
     </div>

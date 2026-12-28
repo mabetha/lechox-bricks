@@ -17,11 +17,14 @@
         <select name="product" required>
           <option value="">Choose a product</option>
           <?php foreach ($data['stock'] as $item): ?>
-            <option value="<?= e($item['product']) ?>" data-stock="<?= e($item['finished']) ?>" data-curing="<?= e($item['curing']) ?>" data-pending="<?= e($item['pending']) ?>"><?= e($products[$item['product']]['name'] ?? $item['product']) ?></option>
+            <option value="<?= e($item['product']) ?>" data-transport="<?= e($data['selling'][$item['product']]['transport_cost'] ?? '0.00') ?>" data-price="<?= e($data['selling'][$item['product']]['price'] ?? '') ?>" data-stock="<?= e($item['finished']) ?>" data-curing="<?= e($item['curing']) ?>" data-pending="<?= e($item['pending']) ?>"><?= e($products[$item['product']]['name'] ?? $item['product']) ?></option>
           <?php endforeach ?>
         </select>
       </label>
       <label>Units<input type="number" name="units" min="1" max="100000000" required placeholder="Enter quantity"></label>
+      <label>Selling price per brick (R, incl. VAT if applicable)<input type="number" name="unit_price" min="0.01" step="0.01" max="999999.99" required></label>
+      <label>Transport cost per brick (R)<input type="number" name="transport_cost" value="0.00" min="0" max="999999.99" step="0.01" required></label>
+      <output class="wide" data-pricing aria-live="polite"></output>
       <output id="availability" aria-live="polite">Stock leaves the yard only when a dispatch is recorded.</output>
     </div>
     <footer>

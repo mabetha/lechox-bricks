@@ -1,11 +1,11 @@
 <?php
 $attendance = $data['attendance'];
-$cost = $attendance['labour'] === null ? null : $attendance['labour'] / 100;
+$cost = $attendance['production_labour'] === null ? null : $attendance['production_labour'] / 100;
 $daily = $data['margins'] ? $data['margins'][array_key_last($data['margins'])] : null;
 ?>
 <section>
   <div class="page-heading">
-    <h2>Daily labour · <?= e(date('d M Y', strtotime($attendance['day']))) ?></h2>
+    <h2>Production labour · <?= e(date('d M Y', strtotime($attendance['day']))) ?></h2>
     <a href="?page=attendance&amp;day=<?= e($attendance['day']) ?>">Attendance register →</a>
   </div>
   <?php if ($cost === null): ?>

@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(190) NOT NULL,
+    username VARCHAR(48) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(16) NOT NULL CHECK (role IN ('admin','manager','supervisor')),
     active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -38,6 +39,14 @@ CREATE TABLE IF NOT EXISTS orders (
     customer_id INT NOT NULL,
     FOREIGN KEY (product) REFERENCES stock(product),
     FOREIGN KEY (customer_id) REFERENCES customers(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS order_pricing (
+    order_id INT PRIMARY KEY,
+    selling_cents INT NOT NULL CHECK (selling_cents > 0),
+    transport_cents INT NOT NULL DEFAULT 0,
+    CHECK (transport_cents >= 0),
+    FOREIGN KEY (order_id) REFERENCES orders(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS login_limits (
@@ -123,6 +132,8 @@ CREATE TABLE IF NOT EXISTS selling_prices (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     product VARCHAR(80) NOT NULL,
     price NUMERIC(8,2) NOT NULL CHECK (price > 0),
+    transport_cost DECIMAL(8,2) NOT NULL DEFAULT 0,
+    CHECK (transport_cost >= 0),
     effective_on DATE NOT NULL,
     actor INT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -177,4 +188,71 @@ CREATE TABLE IF NOT EXISTS attendance (
     PRIMARY KEY (work_day, employee_id, revision),
     FOREIGN KEY (employee_id, employee_version) REFERENCES employee_versions(employee_id, version),
     FOREIGN KEY (actor) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Seed only when creating the table, so setup never restores removed videos.
+CREATE TABLE IF NOT EXISTS site_videos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    youtube_id CHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    title VARCHAR(150) NOT NULL,
+    is_short BOOLEAN NOT NULL,
+    published BOOLEAN NOT NULL DEFAULT TRUE,
+    position INT UNSIGNED NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 AS
+SELECT 'YA39P3Ya07M' AS youtube_id, 'Lechox Bricks in action' AS title, 0 AS is_short, 1 AS position
+UNION ALL SELECT 'dNhYUfghuC8', 'Happy Customer', 1, 2
+UNION ALL SELECT 'mlMtN94vsUY', 'Our quality Vs the rest', 0, 3;
+
+-- A custom workday replaces the default attendance rate for this revision.
+CREATE TABLE IF NOT EXISTS attendance_duties (
+    work_day DATE NOT NULL,
+    employee_id INT NOT NULL,
+    revision INT NOT NULL,
+    duties JSON NOT NULL,
+    PRIMARY KEY (work_day, employee_id, revision),
+    FOREIGN KEY (work_day, employee_id, revision) REFERENCES attendance(work_day, employee_id, revision)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS invoice_supplier (
+    id INT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    address VARCHAR(400) NOT NULL,
+    vat_number CHAR(10) NULL,
+    version INT NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS paid_invoices (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL UNIQUE,
+    issued_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    paid_on DATE NOT NULL,
+    method VARCHAR(20) NOT NULL,
+    reference VARCHAR(150) NOT NULL,
+    total_cents BIGINT NOT NULL CHECK (total_cents > 0),
+    vat_cents BIGINT NOT NULL CHECK (vat_cents >= 0),
+    snapshot JSON NOT NULL,
+    actor INT NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES orders(id),
+    FOREIGN KEY (actor) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS quotations (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    customer_id INT NOT NULL,
+    product VARCHAR(80) NOT NULL,
+    units INT NOT NULL CHECK (units > 0),
+    unit_price DECIMAL(8,2) NOT NULL CHECK (unit_price > 0),
+    issued_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    valid_until DATE NOT NULL,
+    total_cents BIGINT NOT NULL,
+    vat_cents BIGINT NOT NULL,
+    snapshot JSON NOT NULL,
+    actor INT NOT NULL,
+    order_id INT UNIQUE,
+    declined BOOLEAN NOT NULL DEFAULT FALSE,
+    INDEX quotes_customer (customer_id,id),
+    FOREIGN KEY (customer_id) REFERENCES customers(id),
+    FOREIGN KEY (product) REFERENCES stock(product),
+    FOREIGN KEY (actor) REFERENCES users(id),
+    FOREIGN KEY (order_id) REFERENCES orders(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

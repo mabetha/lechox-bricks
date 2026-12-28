@@ -53,3 +53,19 @@ Check https://lechoxbricks.co.za/ and https://lechoxbricks.co.za/office/ in a pr
 ## Updates
 
 Keep database.php and all backups private. Rebuild locally with python3 bin/package-cpanel.py. Subsequent database changes need a reviewed migration. Never replace live data with a development volume.
+
+### Update the original MySQL installation
+
+Use **lechox-update.zip** for the existing site. The upgrade supports recognized earlier MySQL schemas and the current schema. It sets unique staff usernames from the part before @ in each email, adding a numeric suffix for duplicates. Admins can edit these under Staff accounts. Email sign-in stays the same. It adds village and attendance tables, customer address fields and the production hour. It adds selling_prices.transport_cost with a zero default for historical prices. It adds order_pricing for selling prices and transport charges per brick. Older orders default to zero transport. It adds quotations, invoice_supplier and paid_invoices. Check Commercial → Quotations and confirm the supplier details before issuing customer documents. Configure invoice settings as an admin before recording payments. No existing payments are imported. Verify Customers → History and Download PDF on a paid order. Keep the bundled invoice-assets folder in the private app directory. It adds attendance_duties for day-specific roles and pay. Existing attendance keeps its original calculation. Verify Set duties under Attendance after publishing. It creates the video table with three published clips only if the table is missing. Existing video records are preserved. Check Videos and Happy Customers on the homepage and Website → Videos in the admin office. It runs setup without an admin argument and keeps the live database settings.
+
+1. Pause staff entries. Back up the live database, private files and public_html in cPanel. Verify the backups before proceeding. The updater saves replaced files separately, but does not export the database.
+2. Verify Terminal has PHP 8.3 with pdo_mysql, sha256sum and unzip. The site database user needs CREATE, ALTER and REFERENCES on the site database in addition to normal application privileges during the upgrade.
+3. In File Manager upload lechox-update.zip to the account home, outside public_html. In cPanel Terminal run the following commands.
+
+```bash
+cd "$HOME" && stage=$(mktemp -d "$HOME/lechox-update.XXXXXX") &&
+unzip -q lechox-update.zip -d "$stage" && bash "$stage/upgrade.sh"
+```
+
+4. Type UPDATE only after confirming the backups. Wait for Published and keep the private backup path. If any step fails, stop and review the error. MySQL schema changes can persist even after an error.
+5. Restore normal database privileges. Verify the homepage and staff login. Confirm existing orders and stock, then check Employees, Attendance and hourly production before resuming entries. If recovery is necessary, restore the matching pre-update file and database backups while staff entries are paused.

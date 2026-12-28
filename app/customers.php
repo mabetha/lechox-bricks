@@ -59,3 +59,26 @@ function orderCustomer(PDO $db, array $data): array
     if (!$row) throw new DomainException('Choose an existing customer.');
     return $row;
 }
+
+// Order ownership survives a customer rename. Invoices retain the original billing details.
+function customerHistory(PDO $db, int $id, int $offset, bool $invoicesOnly): array
+{
+    $customer = query($db,'SELECT * FROM customers WHERE id=?',[$id])->fetch();
+    if (!$customer) return ['historyCustomer'=>null];
+    $summary = query($db,'SELECT COUNT(*) AS orders,
+        COUNT(CASE WHEN NOT o.cancelled AND o.shipped<o.units THEN 1 END) AS open_orders,
+        COUNT(i.id) AS invoices, COALESCE(SUM(i.total_cents),0) AS paid
+        FROM orders o LEFT JOIN paid_invoices i ON i.order_id=o.id WHERE o.customer_id=?',[$id])->fetch();
+    $filter = $invoicesOnly ? ' AND i.id IS NOT NULL ORDER BY i.id DESC' : ' ORDER BY o.id DESC';
+    $orders = query($db,'SELECT o.*, i.id AS invoice_id,i.issued_at,i.paid_on,i.total_cents,i.method,i.reference
+        FROM orders o LEFT JOIN paid_invoices i ON i.order_id=o.id
+        WHERE o.customer_id=?'.$filter.' LIMIT 26 OFFSET ?',[$id,$offset])->fetchAll();
+    $ids = array_column(array_slice($orders,0,25),'id');
+    $events = [];
+    if ($ids) {
+        $marks = implode(',',array_fill(0,count($ids),'?'));
+        $events = query($db,"SELECT order_id,action,created_at,units,note FROM activity
+            WHERE order_id IN ($marks) AND action IN ('dispatch','cancel') ORDER BY id DESC",$ids)->fetchAll(PDO::FETCH_GROUP);
+    }
+    return ['historyCustomer'=>$customer,'summary'=>$summary,'orders'=>$orders,'events'=>$events,'invoicesOnly'=>$invoicesOnly];
+}

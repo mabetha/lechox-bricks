@@ -1,5 +1,9 @@
 <link rel="stylesheet" href="/css/sales.css">
-<?php if ($manager) require __DIR__.'/order-form.php' ?>
+<?php if ($manager): ?>
+  <?php require __DIR__.'/order-form.php' ?>
+  <?php require __DIR__.'/payment.php' ?>
+  <script defer src="/js/payment.js?v=transport3"></script>
+<?php endif ?>
 <script src="/js/order-actions.js" defer></script>
 <div class="order-summary" aria-label="All orders">
   <div>Open orders<strong><?= number_format($data['openOrders']) ?></strong></div>
@@ -13,6 +17,7 @@ $filters = $data['filters'];
 $filtered = $filters['status'] !== 'all' || $filters['q'] !== '';
 $states = ['all'=>'All orders','open'=>'Open orders','ready'=>'Can dispatch','waiting'=>'Waiting for stock',
     'partial'=>'Partially dispatched','complete'=>'Complete','cancelled'=>'Cancelled'];
+if ($manager) $states += ['paid'=>'Paid','unpaid'=>'Unpaid'];
 ?>
 <form method="get" class="order-filters">
   <input type="hidden" name="page" value="orders">
@@ -45,6 +50,7 @@ $states = ['all'=>'All orders','open'=>'Open orders','ready'=>'Can dispatch','wa
     <th scope="col" class="qty">Dispatched</th>
     <th scope="col" class="qty">Outstanding</th>
     <th scope="col">Status</th>
+    <?php if ($manager): ?><th scope="col">Payment</th><?php endif ?>
     <th scope="col">Actions</th>
   </tr></thead>
   <tbody>
@@ -63,7 +69,9 @@ $states = ['all'=>'All orders','open'=>'Open orders','ready'=>'Can dispatch','wa
   ?>
   <tr>
     <td><strong>#<?= e($order['id']) ?></strong><small><?= e(date('d M Y',strtotime($order['created_at']))) ?></small></td>
-    <td><strong><?= e($order['customer']) ?></strong></td>
+    <td><strong><?= e($order['customer']) ?></strong>
+      <?php if ($manager): ?><small><a href="?page=customers&amp;history=<?= e($order['customer_id']) ?>">Customer history</a></small><?php endif ?>
+    </td>
     <td><?= e($products[$order['product']]['name'] ?? $order['product']) ?>
       <?php if ($open): ?><small><?= number_format($order['available']) ?> finished</small>
         <?php if ($order['curing']): ?><small><?= number_format($order['curing']) ?> curing · next <?= e(date('d M',strtotime($order['next_ready']))) ?></small><?php endif ?><?php endif ?>
@@ -86,13 +94,26 @@ $states = ['all'=>'All orders','open'=>'Open orders','ready'=>'Can dispatch','wa
           : ($order['curing'] ? 'Stock curing' : 'No finished stock') ?></small>
       <?php endif ?>
     </td>
+    <?php if ($manager): ?>
+      <td>
+        <?php if ($order['invoice_id']): ?>
+          <strong class="order-status complete">Paid</strong>
+          <small><a href="?page=orders&amp;invoice=<?= e($order['id']) ?>">Invoice <?= e(invoiceNumber($order['invoice_id'])) ?></a></small>
+          <small><a href="?page=orders&amp;invoice=<?= e($order['id']) ?>&amp;download=pdf">Download PDF</a></small>
+        <?php elseif ($order['cancelled'] && !$order['shipped']): ?>—
+        <?php else: ?>
+          <strong class="order-status waiting">Unpaid</strong>
+          <small><a href="?page=orders&amp;pay=<?= e($order['id']) ?>#payment">Mark as paid</a></small>
+        <?php endif ?>
+      </td>
+    <?php endif ?>
     <td>
-      <?php if ($open && ($limit || $manager)): ?>
+      <?php if ($open && ($limit || ($manager && !$order['invoice_id']))): ?>
         <div class="order-actions">
           <?php foreach (['dispatch'=>'Dispatch','cancel'=>'Cancel'] as $kind=>$label): ?>
             <?php
               $dispatching = $kind === 'dispatch';
-              if ($dispatching ? !$order['available'] : !$manager) continue;
+              if ($dispatching ? !$order['available'] : (!$manager || $order['invoice_id'])) continue;
               $dialogId = $kind.'-'.$order['id'];
             ?>
             <button type="button" class="<?= e($kind) ?>" aria-haspopup="dialog" aria-controls="<?= e($dialogId) ?>"

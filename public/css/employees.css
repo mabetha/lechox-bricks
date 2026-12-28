@@ -55,9 +55,6 @@
 .employee-results { font-size: 13px; color: var(--muted); }
 #clear-employees { padding: 0; min-height: 32px; color: var(--blue); background: transparent; }
 #clear-employees:hover { text-decoration: underline; }
-.employee-history { width: min(980px,95vw); }
-.history-body { overflow: auto; padding: var(--pad); }
-.history-body .table { margin-bottom: 0; }
 .employee-form .dropdown-popup { max-height: min(150px, 30dvh); }
 @media (max-width: 700px) {
   .employee-actions > * { flex: 1; padding-inline: 10px; }

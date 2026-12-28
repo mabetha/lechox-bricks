@@ -1,4 +1,8 @@
 <?php
+if (isset($data['profile'])) {
+    require __DIR__.'/employee-history.php';
+    return;
+}
 $totalEmployees = count($data['employees']);
 $active = count(array_filter(array_column($data['employees'], 'active')));
 ?>
@@ -18,7 +22,7 @@ $active = count(array_filter(array_column($data['employees'], 'active')));
   <input type="search" id="employee-search" aria-label="Search employees" placeholder="Search by name, role or number">
 </div>
 <div class="table">
-  <table class="employee-register" aria-label="Employee register">
+  <table class="employee-register" aria-label="Employees">
     <thead><tr>
       <th scope="col">Employee</th>
       <th scope="col">Job role</th>
@@ -36,10 +40,10 @@ $active = count(array_filter(array_column($data['employees'], 'active')));
         <td><span class="state <?= $employee['active'] ? '' : 'closed' ?>"><?= ucfirst($status) ?></span></td>
         <td>
           <div class="employee-actions">
-            <?php foreach (['employee'=>'Edit','history'=>'History'] as $prefix=>$label): ?>
-              <button type="button" class="secondary-action" data-employee-dialog aria-haspopup="dialog"
-                aria-controls="<?= $prefix ?>-<?= e($id) ?>" aria-label="<?= $label ?> for <?= e($employee['full_name']) ?>"><?= $label ?></button>
-            <?php endforeach ?>
+            <button type="button" class="secondary-action" data-employee-dialog aria-haspopup="dialog"
+              aria-controls="employee-<?= e($id) ?>" aria-label="Edit <?= e($employee['full_name']) ?>">Edit</button>
+            <a class="primary secondary-action" href="?page=employees&amp;history=<?= e($id) ?>"
+               aria-label="History for <?= e($employee['full_name']) ?>">History</a>
           </div>
         </td>
       </tr>
@@ -59,29 +63,6 @@ $active = count(array_filter(array_column($data['employees'], 'active')));
 <?php $employee = null; require __DIR__.'/employee-form.php' ?>
 <?php foreach ($data['employees'] as $employee): ?>
   <?php require __DIR__.'/employee-form.php' ?>
-  <dialog class="form-dialog employee-history" id="history-<?= e($employee['employee_id']) ?>" aria-labelledby="history-title-<?= e($employee['employee_id']) ?>">
-    <header>
-      <h2 id="history-title-<?= e($employee['employee_id']) ?>" tabindex="-1" autofocus>Role and rate history · <?= e($employee['full_name']) ?></h2>
-      <button type="button" data-dismiss aria-label="Close">×</button>
-    </header>
-    <div class="history-body">
-      <div class="table">
-        <table class="pay-log" aria-label="Role and rate history">
-          <thead><tr><th scope="col">Recorded (SAST)</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Rate</th><th scope="col">Per</th><th scope="col">Status</th><th scope="col">Recorded by</th></tr></thead>
-          <tbody>
-          <?php foreach ($data['changes'][$employee['employee_id']] as $change): ?>
-            <tr>
-              <td><?php tableTimestamp($change['recorded_at']) ?></td><td><?= e($change['full_name']) ?></td>
-              <td><?= e($change['job_role']) ?></td><td>R<?= e($change['rate']) ?></td>
-              <td><?= e(PAY_PERIODS[$change['rate_basis']]) ?></td><td><span class="state <?= $change['active'] ? '' : 'closed' ?>"><?= $change['active'] ? 'Active' : 'Inactive' ?></span></td>
-              <td><?= e($change['email']) ?></td>
-            </tr>
-          <?php endforeach ?>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </dialog>
 <?php endforeach ?>
 <dialog id="new-role" aria-labelledby="role-title">
   <h2 id="role-title">Create job role</h2>

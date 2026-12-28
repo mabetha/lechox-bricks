@@ -21,7 +21,7 @@
   <?php if (permitted($user['role'], $action)) require __DIR__.'/entry.php' ?>
 <?php endforeach ?>
 <h2 id="batch-costs">Cost by batch</h2>
-<p>Costs include the recorded materials and crusher transport. <?php if ($manager): ?>Completed attendance adds each batch’s share of daily labour.<?php else: ?>Labour is excluded.<?php endif ?> Overheads are excluded.</p>
+<p>Costs include the recorded materials and crusher transport. <?php if ($manager): ?>Completed attendance adds each batch’s share of production labour.<?php else: ?>Labour is excluded.<?php endif ?> Overheads are excluded.</p>
 <div class="table">
   <table class="batch-log" aria-label="Production batches">
     <thead>

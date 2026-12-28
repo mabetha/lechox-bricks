@@ -94,7 +94,7 @@ function allocatedProductionSql(): string
 
 function completedLabour(array $attendance): ?int
 {
-    return $attendance['unmarked'] ? null : $attendance['labour'];
+    return $attendance['unmarked'] ? null : $attendance['production_labour'];
 }
 
 // Keep materials separate. Incomplete attendance yields a labelled materials-only estimate.
@@ -104,7 +104,7 @@ function dailyMargins(PDO $db, string $day, ?array $attendance = null): array
     return query($db, allocatedProductionSql() . ",
     priced AS (
         SELECT t.product,t.units,t.labour,
-            (SELECT p.price FROM selling_prices p WHERE p.product=t.product AND p.effective_on<=t.produced_on
+            (SELECT p.price+p.transport_cost FROM selling_prices p WHERE p.product=t.product AND p.effective_on<=t.produced_on
              ORDER BY p.effective_on DESC,p.id DESC LIMIT 1) AS price,
             CASE WHEN t.rate_id IS NOT NULL AND t.crusher IS NOT NULL AND t.sand IS NOT NULL
                 THEN t.total END AS cost
@@ -127,6 +127,22 @@ function dailyMargins(PDO $db, string $day, ?array $attendance = null): array
         ROUND(revenue,2) AS revenue, ROUND(revenue-production_cost,2) AS profit,
         ROUND(100*(revenue-production_cost)/NULLIF(revenue,0),2) AS margin
     FROM combined ORDER BY is_total,product", [$day,$cents])->fetchAll();
+}
+
+// Compare today's prices with the most recent production costs as of the report date.
+function priceCardCosts(PDO $db, string $day, array $daily): array
+{
+    $days = query($db,"SELECT product, MAX(COALESCE(production_date,DATE(created_at)))
+        FROM activity WHERE action='produce' AND COALESCE(production_date,DATE(created_at))<=?
+        GROUP BY product",[$day])->fetchAll(PDO::FETCH_KEY_PAIR);
+    $reports = [$day=>array_column($daily,null,'product')];
+    $costs = [];
+    foreach ($days as $product=>$date) {
+        $reports[$date] ??= array_column(dailyMargins($db,$date),null,'product');
+        $line = $reports[$date][$product] ?? null;
+        if ($line) $costs[$product] = ['date'=>$date,'unit_cost'=>$line['unit_cost'],'materials_only'=>$line['labour']===null];
+    }
+    return $costs;
 }
 
 function batchLabour(PDO $db, array $batches, array $attendance): array

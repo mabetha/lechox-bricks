@@ -20,7 +20,7 @@
         <div><dt>Allocated labour</dt><dd><?= $rand($result['labour']) ?></dd></div>
         <div><dt><?= $result['labour'] === null ? 'Materials only' : 'Total production cost' ?></dt><dd><?= $rand($result['production_cost']) ?></dd></div>
         <div><dt>Cost per <?= $unit ?></dt><dd><?= $rand($result['unit_cost']) ?></dd></div>
-        <div><dt>Selling price per <?= $unit ?></dt><dd><?= $rand($result['price']) ?></dd></div>
+        <div><dt>Price incl. transport per <?= $unit ?></dt><dd><?= $rand($result['price']) ?></dd></div>
         <div><dt>Estimated sales value</dt><dd><?= $rand($result['revenue']) ?></dd></div>
         <div class="profit-band <?= $result['profit'] < 0 ? 'loss' : '' ?>">
           <dt>Estimated gross profit</dt>
@@ -30,7 +30,7 @@
       <?php if (!$complete): ?>
         <p><?= $result['expense'] === null ? 'Material costs are incomplete. ' : '' ?><?= $result['price'] === null ? 'Selling price is missing.' : '' ?></p>
       <?php endif ?>
-      <p><?= $result['labour'] === null ? 'Labour excluded until attendance is complete.' : 'Daily labour is allocated by units produced.' ?> Includes crusher transport. Assumes all units sell at list price. Excludes overheads.</p>
+      <p><?= $result['labour'] === null ? 'Labour excluded until attendance is complete.' : 'Production labour is allocated by units produced.' ?> Includes crusher transport. Assumes all units sell at list price. Excludes overheads.</p>
     </article>
   <?php endforeach ?>
 </div>

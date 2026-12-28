@@ -57,11 +57,7 @@ function employeeDirectory(PDO $db): array
         ON v.employee_id=e.id AND v.version=e.version
         JOIN job_roles r ON r.id=v.job_role_id
         ORDER BY v.active DESC, lower(v.full_name), e.id')->fetchAll();
-    $history = $db->query('SELECT v.employee_id, v.version, v.full_name, v.job_role, v.rate,
-        v.rate_basis, v.active, v.recorded_at, u.email
-        FROM employee_versions v JOIN users u ON v.actor=u.id
-        ORDER BY v.employee_id, v.version DESC')->fetchAll(PDO::FETCH_GROUP);
-    return ['employees'=>$employees, 'changes'=>$history, 'roles'=>jobRoles($db)];
+    return ['employees'=>$employees, 'roles'=>jobRoles($db)];
 }
 
 function jobRoles(PDO $db): array
@@ -94,4 +90,46 @@ function saveJobRole(PDO $db, array $data): array
         if (($error->errorInfo[1] ?? null) === 1062) throw new DomainException('That job role already exists. Check active and retired roles.');
         throw $error;
     }
+}
+
+// Page by work date so a correction never splits a day across two pages.
+function employeeHistory(PDO $db, int $id, int $offset): array
+{
+    $changes = query($db, 'SELECT v.*,u.username FROM employee_versions v
+        JOIN users u ON u.id=v.actor WHERE v.employee_id=? ORDER BY v.version DESC', [$id])->fetchAll();
+    if (!$changes) return ['profile'=>[], 'shifts'=>[]];
+    $entries = query($db, 'SELECT a.work_day,a.revision,a.mark,a.quantity,a.cost_cents,a.recorded_at,
+            a.employee_version AS saved_version,s.rate_basis AS saved_basis,s.job_role,s.rate,s.rate_basis,
+            u.username,d.duties
+        FROM (SELECT DISTINCT work_day FROM attendance WHERE employee_id=?
+            ORDER BY work_day DESC LIMIT 21 OFFSET ?) work_dates
+        JOIN attendance a ON a.work_day=work_dates.work_day AND a.employee_id=?
+        JOIN users u ON u.id=a.actor
+        JOIN employee_versions s ON s.employee_id=a.employee_id AND s.version=a.employee_version
+        LEFT JOIN attendance_duties d ON d.employee_id=a.employee_id AND d.work_day=a.work_day AND d.revision=a.revision
+        ORDER BY a.work_day DESC,a.revision DESC', [$id,$offset,$id])->fetchAll();
+    $shifts = [];
+    foreach ($entries as $entry) {
+        $day = $entry['work_day'];
+        $entry['duties'] = $entry['duties'] === null ? [] : json_decode($entry['duties'],true,5,JSON_THROW_ON_ERROR);
+        if (!isset($shifts[$day])) {
+            $current = $entry;
+            // Resolve the same active profile as the register for standard shifts.
+            if (!$entry['duties'] && $entry['mark'] === 'present') {
+                foreach ($changes as $change) {
+                    if (!$change['active'] || substr($change['recorded_at'],0,10) > $day) continue;
+                    if ($change['version'] !== $entry['saved_version']) {
+                        foreach (['job_role','rate','rate_basis'] as $field) $current[$field] = $change[$field];
+                        $current = revisedAttendance($current);
+                        $current['adjusted'] = true;
+                    }
+                    break;
+                }
+            }
+            $shifts[$day] = ['current'=>$current, 'previous'=>[]];
+            if (empty($current['adjusted'])) continue;
+        }
+        $shifts[$day]['previous'][] = $entry;
+    }
+    return ['profile'=>$changes, 'shifts'=>array_slice($shifts,0,20,true), 'more'=>count($shifts)>20];
 }

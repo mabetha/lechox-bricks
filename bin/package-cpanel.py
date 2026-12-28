@@ -21,7 +21,9 @@ with ZipFile(output, 'w', ZIP_DEFLATED) as package:
                 continue
             rel = path.relative_to(root).as_posix()
             target = rel.replace('public/', 'public_html/', 1) if directory == 'public' else private + '/' + rel
-            if rel in entries:
+            if rel in {'app/invoice-assets/'+name for name in ('logo.jpg','dm.ttf','metrics.json','OFL.txt')}:
+                package.write(path, target)
+            elif rel in entries:
                 code = path.read_text()
                 entry = entries[rel]
                 assert code.count(entry) == 1, rel
@@ -38,3 +40,20 @@ with ZipFile(output) as package:
     assert set(entries_key.replace('public/', 'public_html/', 1) for entries_key in entries) <= set(package.namelist())
     assert not any(Path(file).name in ('.env','database.php','.DS_Store') for file in package.namelist())
     print(output, len(package.namelist()), 'files')
+
+# Keep updates separate from the fresh installation archive.
+from hashlib import sha256
+update = output.with_name('lechox-update.zip')
+with ZipFile(output) as package, ZipFile(update, 'w', ZIP_DEFLATED) as archive:
+    checksums = []
+    for name in package.namelist():
+        if name in ('lechox-private/bin/install.sh', 'lechox-private/bin/configure.php', 'lechox-private/CPANEL.md'):
+            continue
+        data = package.read(name)
+        archive.writestr(name, data)
+        checksums.append(f'{sha256(data).hexdigest()}  {name}\n')
+    archive.writestr('SHA256SUMS', ''.join(checksums))
+    archive.write(root / 'deploy/upgrade.sh', 'upgrade.sh')
+with ZipFile(update) as archive:
+    assert archive.testzip() is None
+    print(update, len(archive.namelist()), 'files')

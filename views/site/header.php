@@ -75,6 +75,7 @@
       <a href="#products">Products</a>
       <a href="#about">About us</a>
       <?php if ($photos): ?><a href="#portfolio">Portfolio</a><?php endif ?>
+      <?php if ($videos): ?><a href="#video">Videos</a><?php endif ?>
       <a href="#contact">Contact</a>
     </nav>
     <a class="btn" href="#contact">Get a quote <svg class="up"><use href="#arrow"/></svg></a>

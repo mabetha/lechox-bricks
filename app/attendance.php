@@ -6,41 +6,95 @@ const ATTENDANCE_INPUTS = [
     'week'=>['Paid days in week',7], 'month'=>['Paid days in month',31],
 ];
 
+const WORK_DUTIES = ['production'=>'Production', 'stacking'=>'Brick stacking', 'delivery'=>'Brick delivery', 'sieving'=>'Sand sieving'];
+
+// Only accept role, rate, basis and quantity. Never use costs supplied by a browser.
+function attendanceDuties(string $json): array
+{
+    $items = json_decode($json, true, 5);
+    if (!is_array($items) || array_diff_key($items, WORK_DUTIES)) {
+        throw new DomainException('Check the selected duties.');
+    }
+    $duties = [];
+    $hours = 0;
+    foreach (WORK_DUTIES as $key=>$label) {
+        if (!array_key_exists($key, $items)) continue;
+        $item = $items[$key];
+        if (!is_array($item)) throw new DomainException("Check $label.");
+        $role = field($item, 'role', 100);
+        $basis = field($item, 'basis');
+        if (!isset(PAY_PERIODS[$basis])) throw new DomainException("Check the pay basis for $label.");
+        $rate = number_format((float)decimalInput(['rate'=>field($item,'rate')], 'rate'), 2, '.', '');
+        $quantity = $basis === 'day' ? '1' : field($item,'quantity',12);
+        $cost = attendanceCost($basis, $rate, $quantity);
+        if ($basis === 'hour') $hours += (int)round((float)$quantity * 100);
+        $duties[$key] = compact('role','basis','rate','quantity','cost');
+    }
+    if ($hours > 2400) throw new DomainException('Combined hours cannot exceed 24 per employee per day.');
+    return $duties;
+}
+
 // Resolve pay as of the work day. A later retirement must not hide a recorded shift.
 // The original attendance revision retains the rate and cost recorded at submission.
-function attendanceRegister(PDO $db, string $day): array
+// Only the editor offers unmarked rows before registration. Cost reports should
+// never depend on marking staff added after an already completed workday.
+function attendanceRegister(PDO $db, string $day, bool $includeLateEntries = false): array
 {
     $rows = query($db, 'SELECT v.employee_id,v.version,v.full_name,v.job_role,v.rate,v.rate_basis,
-            a.mark,a.quantity,a.cost_cents,COALESCE(a.revision,0) revision,
+            a.mark,a.quantity,a.cost_cents,d.duties,COALESCE(a.revision,0) revision,
+            v.recorded_at >= DATE_ADD(?, INTERVAL 1 DAY) AS added_later,
             saved.rate_basis AS saved_basis,a.employee_version AS saved_version
         FROM employees e
         LEFT JOIN attendance a ON a.employee_id=e.id AND a.work_day=? AND a.revision=(
             SELECT MAX(t.revision) FROM attendance t WHERE t.work_day=? AND t.employee_id=e.id)
+        LEFT JOIN attendance_duties d ON d.work_day=a.work_day AND d.employee_id=a.employee_id AND d.revision=a.revision
         LEFT JOIN employee_versions saved ON saved.employee_id=e.id AND saved.version=a.employee_version
         JOIN employee_versions v ON v.employee_id=e.id AND v.version=COALESCE((
             SELECT MAX(h.version) FROM employee_versions h WHERE h.employee_id=e.id
             AND h.recorded_at < DATE_ADD(?,INTERVAL 1 DAY)
-            AND (a.employee_version IS NULL OR h.active=1)),a.employee_version)
-        WHERE v.active=1 ORDER BY lower(v.full_name),e.id', [$day,$day,$day])->fetchAll();
+            AND (a.employee_version IS NULL OR h.active=1)),a.employee_version,
+            CASE WHEN ?=1 AND EXISTS (
+                SELECT 1 FROM employee_versions latest
+                WHERE latest.employee_id=e.id AND latest.version=e.version AND latest.active=1
+            ) THEN 1 END)
+        WHERE v.active=1 ORDER BY lower(v.full_name),e.id',
+        [$day,$day,$day,$day,(int)$includeLateEntries])->fetchAll();
     foreach ($rows as $index => $row) {
+        $rows[$index]['duties'] = $row['duties'] === null ? [] : json_decode($row['duties'],true,5,JSON_THROW_ON_ERROR);
+        // Custom duties have their own rate snapshots, independent of directory changes.
+        if ($rows[$index]['duties']) continue;
         if ($row['mark'] !== 'present' || $row['version'] === $row['saved_version']) continue;
-        $basis = $row['rate_basis'];
-        if ($basis !== $row['saved_basis'] && $basis !== 'day') {
-            // A number of hours, units or paid days cannot be reused for a different basis.
-            $rows[$index]['needs_quantity'] = true;
-            $rows[$index]['mark'] = null;
-            $rows[$index]['quantity'] = null;
-            $rows[$index]['cost_cents'] = null;
-            continue;
-        }
-        $quantity = $basis === 'day' ? '1' : amount($row['quantity']);
-        $rows[$index]['quantity'] = $quantity;
-        $rows[$index]['cost_cents'] = attendanceCost($basis, $row['rate'], $quantity);
+        $rows[$index] = revisedAttendance($rows[$index]);
     }
     $marks = array_count_values(array_filter(array_column($rows, 'mark')));
     $marked = array_sum($marks);
+    // Standard shifts retain their historical production treatment. For split
+    // shifts only the explicitly recorded production component goes to batches.
+    $production = 0;
+    foreach ($rows as $row) {
+        if ($row['mark'] !== 'present') continue;
+        $production += $row['duties'] ? ($row['duties']['production']['cost'] ?? 0) : $row['cost_cents'];
+    }
     return ['day'=>$day, 'roster'=>$rows, 'present'=>$marks['present'] ?? 0, 'absent'=>$marks['absent'] ?? 0,
-        'unmarked'=>count($rows)-$marked, 'labour'=>$marked ? array_sum(array_column($rows,'cost_cents')) : null];
+        'unmarked'=>count($rows)-$marked, 'production_labour'=>$marked ? $production : null,
+        'labour'=>$marked ? array_sum(array_column($rows,'cost_cents')) : null];
+}
+
+function revisedAttendance(array $row): array
+{
+    $basis = $row['rate_basis'];
+    if ($basis !== $row['saved_basis'] && $basis !== 'day') {
+        // A number of hours, units or paid days cannot be reused for a different basis.
+        $row['needs_quantity'] = true;
+        $row['mark'] = null;
+        $row['quantity'] = null;
+        $row['cost_cents'] = null;
+        return $row;
+    }
+    $quantity = $basis === 'day' ? '1' : amount($row['quantity']);
+    $row['quantity'] = $quantity;
+    $row['cost_cents'] = attendanceCost($basis, $row['rate'], $quantity);
+    return $row;
 }
 
 function attendanceCost(string $basis, string $rate, string $input): int
@@ -67,7 +121,7 @@ function saveAttendance(PDO $db, int $actor, array $data): string
         throw new DomainException('Choose a valid attendance date up to today.');
     }
     $changed = 0;
-    $register = attendanceRegister($db,$day);
+    $register = attendanceRegister($db,$day,includeLateEntries: true);
     foreach ($register['roster'] as $row) {
         $id = $row['employee_id'];
         $mark = $data["mark_$id"] ?? '';
@@ -76,17 +130,35 @@ function saveAttendance(PDO $db, int $actor, array $data): string
         if (($data["version_$id"] ?? '') !== $row['version'].'-'.$row['revision']) {
             throw new DomainException('The register changed. Review the latest entries before saving.');
         }
-        $basis = $row['rate_basis'];
-        $quantity = $mark === 'absent' ? '0' : ($basis === 'day' ? '1' : trim($data["qty_$id"] ?? ''));
-        $cost = $mark === 'absent' ? 0 : attendanceCost($basis,$row['rate'],$quantity);
+        $duties = [];
+        $quantity = '0';
+        $cost = 0;
+        if ($mark === 'present') {
+            if (isset($data["duties_$id"])) {
+                $duties = attendanceDuties($data["duties_$id"]);
+            } elseif ($row['duties']) {
+                throw new DomainException('Reload the register to confirm saved duties.');
+            }
+            if ($duties) {
+                $cost = array_sum(array_column($duties,'cost'));
+            } else {
+                $basis = $row['rate_basis'];
+                $quantity = $basis === 'day' ? '1' : trim($data["qty_$id"] ?? '');
+                $cost = attendanceCost($basis,$row['rate'],$quantity);
+            }
+        }
         if ($mark === $row['mark'] && (float)$row['quantity'] === (float)$quantity
-            && $row['version'] === $row['saved_version']) continue;
+            && $duties == $row['duties'] && $row['version'] === $row['saved_version']) continue;
         try {
             query($db, 'INSERT INTO attendance(work_day,employee_id,revision,employee_version,mark,quantity,cost_cents,actor)
                 VALUES(?,?,?,?,?,?,?,?)', [$day,$id,$row['revision']+1,$row['version'],$mark,$quantity,$cost,$actor]);
         } catch (PDOException $error) {
             if (($error->errorInfo[1] ?? null) === 1062) throw new DomainException('Attendance changed. Refresh and retry.');
             throw $error;
+        }
+        if ($duties) {
+            query($db, 'INSERT INTO attendance_duties(work_day,employee_id,revision,duties) VALUES(?,?,?,?)',
+                [$day,$id,$row['revision']+1,json_encode($duties,JSON_THROW_ON_ERROR)]);
         }
         $changed++;
     }

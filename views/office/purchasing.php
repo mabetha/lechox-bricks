@@ -78,7 +78,7 @@ $materials = [
         <td><?php tableTimestamp($row['created_at']) ?></td><td>#<?= e($row['id']) ?></td>
         <td>R<?= e($row['bag_price']) ?></td><td>R<?= e($row['crusher_price']) ?></td>
         <td>R<?= e($row['transport_price']) ?></td><td><?= e($row['load_tonnes']) ?></td>
-        <td>R<?= e($row['sand_price']) ?></td><td><?= e($row['sieve_loss']) ?>%</td><td><?= e($row['email']) ?></td>
+        <td>R<?= e($row['sand_price']) ?></td><td><?= e($row['sieve_loss']) ?>%</td><td><?= e($row['username']) ?></td>
       </tr>
       <?php endforeach ?>
       <?php if (!$data['prices']): ?><tr><td colspan="9">No prices saved yet.</td></tr><?php endif ?>
