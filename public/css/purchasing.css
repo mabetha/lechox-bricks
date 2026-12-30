@@ -16,29 +16,32 @@
 .price-heading h2 { margin: 0; }
 .price-heading a { font-size: 12px; }
 .price-editor p { font-size: 13px; margin: 0; }
-.price-editor fieldset {
-  margin: 20px 0 0;
-  padding: 16px 0 0;
+.price-editor .material-group {
+  margin: 24px 0 0;
+  padding: 20px 0 0;
   min-width: 0;
   border: none;
   border-top: 1px solid var(--line);
 }
-.price-editor legend {
+.material-group > legend {
   float: left;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
-  padding: 0 0 10px;
+  padding: 0 0 14px;
 }
 .price-fields {
   clear: both;
+  align-items: end;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 .price-fields + p { margin-top: 9px; font-size: 12px; }
 .price-input {
   display: flex;
   min-width: 0;
+  overflow: hidden;
+  border-radius: 6px;
   border: 1px solid #cad6e1;
   background: var(--wash);
 }
@@ -83,6 +86,76 @@
 }
 @media (max-width: 540px) {
   .price-fields { grid-template-columns: minmax(0,1fr); }
-  .price-preview { gap: 0; }
+  .price-preview { grid-template-columns: 1fr; gap: 0; }
   .price-preview > div { padding: 10px 0; }
+}
+
+#purchasing section { border-radius: 10px; }
+.price-editor p { line-height: 1.55; color: var(--muted); }
+.price-fields label { gap: 8px; }
+.price-input input { min-height: 44px; padding-inline: 12px; font-size: 16px; }
+.material-attachment {
+  margin-top: 14px;
+  background: var(--wash);
+  border-radius: 7px;
+  border: 1px solid transparent;
+}
+.material-attachment[open] { border-color: var(--line); }
+.material-attachment summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 10px 14px;
+  list-style: none;
+  border-radius: inherit;
+}
+.material-attachment summary::-webkit-details-marker { display: none; }
+.material-attachment summary:hover { background: #eaf2fa; }
+.material-attachment summary .icon { flex: none; width: 17px; height: 17px; }
+.material-attachment summary small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 500; }
+.material-attachment summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+  margin: -3px 3px 0 5px;
+}
+.material-attachment[open] summary::after { transform: rotate(225deg); margin-top: 4px; }
+.material-attachment:has([data-state="ready"]) summary, #receipt-count { color: #166246; background: #eaf7f0; }
+.material-attachment:has([data-state="blocked"]) summary { color: #924314; background: #fff4e5; }
+#purchasing .receipt-photo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px;
+  border: none;
+  border-top: 1px solid var(--line);
+  background: white;
+  border-radius: 0 0 7px 7px;
+}
+#purchasing .receipt-photo legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#purchasing button { border-radius: 6px; min-height: 44px; }
+#purchasing .receipt-photo button { margin: 0; white-space: normal; }
+#purchasing .receipt-photo [data-remove] { color: #982e25; background: #fff4f3; }
+#purchasing .receipt-photo [role="status"] { flex-basis: 100%; overflow-wrap: anywhere; font-size: 13px; }
+#purchasing .receipt-photo [role="status"]:empty { display: none; }
+#purchasing .receipt-photo canvas { margin: 0; border: 1px solid var(--line); }
+#receipt-count { padding: 10px 12px; font-size: 13px; font-weight: 600; border-radius: 6px; }
+.price-preview strong { margin: 4px 0; }
+.price-log small a { display: inline-block; margin-top: 6px; white-space: normal; }
+@media (min-width: 1051px) and (min-height: 720px) {
+  .price-review { position: sticky; top: 20px; }
+}
+@media (max-width: 540px) {
+  .material-attachment summary { flex-wrap: wrap; gap: 6px 9px; }
+  .material-attachment summary::after { margin-left: auto; }
+  .material-attachment summary small { order: 1; flex-basis: 100%; padding-left: 26px; }
+  #purchasing .receipt-photo button { width: 100%; }
+  .price-preview > div { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; }
+  .price-preview strong { font-size: 19px; }
+  .price-preview small { grid-column: 1 / -1; }
 }

@@ -15,7 +15,7 @@
         <input name="full_name" required maxlength="150" value="<?= e($employee['full_name'] ?? '') ?>">
       </label>
       <?php $pickerId = 'role-'.($employee['employee_id'] ?? 'new') ?>
-      <div class="dropdown role-picker">
+      <div class="dropdown option-picker">
         <label for="<?= e($pickerId) ?>">Job role</label>
         <select id="<?= e($pickerId) ?>" name="job_role_id" required>
           <option value="">Choose a job role</option>
@@ -31,7 +31,7 @@
         <div class="dropdown-popup" hidden>
           <div role="status" hidden>No matching roles.</div>
           <div id="<?= e($pickerId) ?>-list" role="listbox" aria-label="Job roles">
-            <div class="create-role" id="<?= e($pickerId) ?>-create" role="option" aria-selected="false"
+            <div class="create-option" id="<?= e($pickerId) ?>-create" role="option" aria-selected="false"
               aria-haspopup="dialog" aria-controls="new-role">+ Create job role</div>
           </div>
         </div>

@@ -10,11 +10,12 @@ with ZipFile(root / 'deploy/lechox-update.zip') as archive:
     current = archive.read('lechox-private/app/schema.sql').decode()
 
 # Recreate the preceding releases by reversing their additive DDL changes.
-deductions = current.replace('transport_cents >= 0)', 'transport_cents >= 0 AND transport_cents < selling_cents)').replace(
+previous = current.split('CREATE TABLE IF NOT EXISTS order_payments')[0].rstrip() + '\n'
+deductions = previous.replace('transport_cents >= 0)', 'transport_cents >= 0 AND transport_cents < selling_cents)').replace(
     'transport_cost >= 0)', 'transport_cost >= 0 AND transport_cost < price)')
 orders = ''.join(line for line in deductions.splitlines(True) if 'transport_cost' not in line)
 quotes = orders[:orders.index('CREATE TABLE IF NOT EXISTS order_pricing')] + orders[orders.index('CREATE TABLE IF NOT EXISTS login_limits'):]
-versions = [current, deductions, orders, quotes]
+versions = [current, current.split("CREATE TABLE IF NOT EXISTS purchase_material_receipts")[0].rstrip() + "\n", current.split("CREATE TABLE IF NOT EXISTS purchase_receipts")[0].rstrip() + "\n", current.split("CREATE TABLE IF NOT EXISTS expense_receipts")[0].rstrip() + "\n", current.split("CREATE TABLE IF NOT EXISTS expense_categories")[0].rstrip() + "\n", current.split("CREATE TABLE IF NOT EXISTS yard_expenses")[0].rstrip() + "\n", previous, deductions, orders, quotes]
 for marker in ['CREATE TABLE IF NOT EXISTS quotations', 'CREATE TABLE IF NOT EXISTS invoice_supplier',
                '-- A custom workday', '-- Seed only']:
     versions.append(quotes.split(marker)[0].rstrip() + '\n')

@@ -4,6 +4,8 @@ declare(strict_types=1);
 // Exercise the actual register and revision tables without committing fixture rows.
 function testDuties(PDO $db, int $actor): void
 {
+    check(maxiPay('300',7000)===30000 && maxiPay('300',5000)===21429 && maxiPay('300',8400)===36000,'Proportional Maxi pay');
+    reject(fn()=>maxiPay('300',0));
     $db->beginTransaction();
     try {
         $day = date('Y-m-d');
@@ -67,6 +69,20 @@ function testDuties(PDO $db, int $actor): void
             check(str_contains($html,$text),'History missing '.$text);
         }
         check((int)query($db,'SELECT COUNT(*) FROM attendance_duties WHERE employee_id=?',[$id])->fetchColumn()===3,'Duties retained in history');
+        $beforeUnits = maxiOutput($db,$day);
+        query($db,"INSERT INTO activity(actor,action,product,units,production_date,note) VALUES
+            (?,'produce','maxi-bricks',5000,?,'test'),(?,'produce','stock-bricks',250,?,'test')",[$actor,$day,$actor,$day]);
+        $units = maxiOutput($db,$day);
+        check($units===$beforeUnits+5000,'Only Maxi output counts');
+        $piece = ['role'=>'Operator','rate'=>'300','basis'=>'maxi','quantity'=>(string)$units];
+        reject(fn()=>$write('2-5',['stacking'=>$piece]));
+        reject(fn()=>$write('2-5',['production'=>['quantity'=>'1']+$piece]));
+        $write('2-5',['production'=>$piece,'stacking'=>$tasks['stacking']]);
+        check($read()['cost_cents']===maxiPay('300',$units)+10000,'Separate piece pay and stacking');
+        $data=employeeHistory($db,$id,0);
+        ob_start();
+        require __DIR__.'/../views/office/employee-history.php';
+        check(str_contains(ob_get_clean(),'7,000 bricks'),'Piece rate history');
     } finally {
         $db->rollBack();
     }

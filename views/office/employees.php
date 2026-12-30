@@ -7,7 +7,7 @@ $totalEmployees = count($data['employees']);
 $active = count(array_filter(array_column($data['employees'], 'active')));
 ?>
 <link rel="stylesheet" href="/css/employees.css">
-<script defer src="/js/role-picker.js"></script>
+<script defer src="/js/create-option.js"></script>
 <script defer src="/js/employees.js"></script>
 <div class="section-heading">
   <h2>Employee directory</h2>
@@ -64,14 +64,14 @@ $active = count(array_filter(array_column($data['employees'], 'active')));
 <?php foreach ($data['employees'] as $employee): ?>
   <?php require __DIR__.'/employee-form.php' ?>
 <?php endforeach ?>
-<dialog id="new-role" aria-labelledby="role-title">
+<dialog id="new-role" class="picker-dialog" aria-labelledby="role-title">
   <h2 id="role-title">Create job role</h2>
   <p>The new role will be selected for this employee and available to the team.</p>
   <form method="post">
     <?php fields('job_role') ?>
     <label>Role name<input name="name" required maxlength="100" pattern=".*\S.*" placeholder="e.g. Machine operator" autofocus></label>
     <div role="alert" hidden></div>
-    <div class="role-actions">
+    <div class="picker-actions">
       <button type="button" data-dismiss>Cancel</button>
       <button type="submit">Create and select</button>
     </div>

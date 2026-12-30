@@ -72,7 +72,7 @@ $vat = $invoice['vat_cents'];
       <?= e($bill['terms']) ?>
       <p>To accept, call 063 917 6329 or email info@lechoxbricks.co.za and quote <?= e($number) ?>.</p>
     <?php else: ?>
-    <h2>Payment received</h2>
+    <h2><?= ($bill['payment_count'] ?? 1)>1 ? 'Paid in '.$bill['payment_count'].' payments · Final payment' : 'Payment received' ?></h2>
     <?= e($invoice['paid_on']) ?> · <?= e(PAYMENT_METHODS[$invoice['method']]) ?> · <?= e($invoice['reference']) ?>
     <p>Thank you for your business.</p>
     <?php endif ?>

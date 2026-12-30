@@ -256,3 +256,71 @@ CREATE TABLE IF NOT EXISTS quotations (
     FOREIGN KEY (actor) REFERENCES users(id),
     FOREIGN KEY (order_id) REFERENCES orders(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS order_payments (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL,
+    paid_on DATE NOT NULL,
+    method VARCHAR(20) NOT NULL,
+    reference VARCHAR(150) NOT NULL,
+    amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
+    total_cents BIGINT NOT NULL,
+    balance_cents BIGINT NOT NULL CHECK (balance_cents >= 0),
+    snapshot JSON NULL,
+    actor INT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (order_id,balance_cents),
+    INDEX (order_id,id),
+    INDEX (paid_on),
+    FOREIGN KEY (order_id) REFERENCES orders(id),
+    FOREIGN KEY (actor) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS yard_expenses (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    paid_on DATE NOT NULL,
+    category VARCHAR(60) NOT NULL,
+    description VARCHAR(200) NOT NULL,
+    payee VARCHAR(120) NOT NULL,
+    method VARCHAR(16) NOT NULL,
+    receipt VARCHAR(80) NOT NULL,
+    amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
+    overhead BOOLEAN NOT NULL,
+    actor INT NOT NULL,
+    void_reason VARCHAR(150),
+    FOREIGN KEY (actor) REFERENCES users(id),
+    INDEX expense_date (paid_on,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS expense_categories (
+    name VARCHAR(60) PRIMARY KEY
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO expense_categories (name) VALUES
+    ('Fuel'), ('Repairs & maintenance'), ('Water & electricity'), ('Rent'), ('Tools & equipment'),
+    ('Transport'), ('Safety gear'), ('Security'), ('Office & communication'), ('Insurance'),
+    ('Production materials'), ('Wages'), ('Other')
+ON DUPLICATE KEY UPDATE name=name;
+
+CREATE TABLE IF NOT EXISTS expense_receipts (
+    expense_id INT PRIMARY KEY,
+    mime_type VARCHAR(20) NOT NULL,
+    photo MEDIUMBLOB NOT NULL,
+    FOREIGN KEY (expense_id) REFERENCES yard_expenses(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS purchase_receipts (
+    rate_id INT PRIMARY KEY,
+    mime_type VARCHAR(20) NOT NULL,
+    photo MEDIUMBLOB NOT NULL,
+    FOREIGN KEY (rate_id) REFERENCES purchase_rates(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS purchase_material_receipts (
+    rate_id INT NOT NULL,
+    material ENUM('cement','crusher','sand') NOT NULL,
+    mime_type VARCHAR(20) NOT NULL,
+    photo MEDIUMBLOB NOT NULL,
+    PRIMARY KEY (rate_id,material),
+    FOREIGN KEY (rate_id) REFERENCES purchase_rates(id)
+) ENGINE=InnoDB;

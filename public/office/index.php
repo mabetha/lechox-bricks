@@ -23,9 +23,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         http_response_code(403);
         exit('This form expired. Reload the page and try again.');
     }
-    $inlineRole = $page === 'employees' && ($_POST['action'] ?? '') === 'job_role'
-        && !isset($_POST['role_id']) && ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json';
-    if ($inlineRole) header('Content-Type: application/json');
+    $inlineCreate = ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json' && (
+        ($page === 'employees' && ($_POST['action'] ?? '') === 'job_role' && !isset($_POST['role_id']))
+        || ($page === 'expenses' && ($_POST['action'] ?? '') === 'expense_category')
+    );
+    if ($inlineCreate) header('Content-Type: application/json');
     try {
         if (array_filter($_POST, 'is_array')) throw new DomainException('Invalid form.');
         $action = field($_POST, 'action');
@@ -35,10 +37,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (!$user && $action === 'login') {
             login($db, field($_POST, 'email', 190), $_POST['password'] ?? '');
         } elseif ($user) {
-            $result = record($db, $user, $action, $_POST);
-            if ($inlineRole) {
+            $result = record($db, $user, $action, $_POST, $_FILES);
+            if ($inlineCreate) {
                 $_SESSION['token'] = bin2hex(random_bytes(32));
-                echo json_encode(['role'=>$result, 'token'=>$_SESSION['token']]);
+                $payload = $action === 'job_role' ? ['role'=>$result] : $result;
+                echo json_encode($payload + ['token'=>$_SESSION['token']]);
                 exit;
             }
             if ($action === 'quote' || $action === 'accept_quote') {
@@ -49,8 +52,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($action === 'payment') {
                 unset($_SESSION['token'],$_SESSION['notice']);
-                header('Location: /office/?page=orders&invoice='.(int)$_POST['order'],true,303);
+                $orderId = (int)$_POST['order'];
+                if (!$result['settled']) $_SESSION['notice'] = $result['message'];
+                $target = $result['settled'] ? "invoice=$orderId" : "pay=$orderId#payment";
+                header('Location: /office/?page=orders&'.$target,true,303);
                 exit;
+            }
+            if ($action === 'expense_category') {
+                $_SESSION['expense_category'] = $result['category'];
             }
             if ($action === 'recalculate') {
                 $_SESSION['info'] = 'Material costs recalculated. Stock and material balances are unchanged.';
@@ -62,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new DomainException('Sign in again.');
         }
     } catch (DomainException $error) {
-        if ($inlineRole) {
+        if ($inlineCreate) {
             http_response_code(422);
             echo json_encode(['error'=>$error->getMessage()]);
             exit;
@@ -70,9 +79,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['error'] = $error->getMessage();
     } catch (PDOException $error) {
         error_log($error->getMessage());
-        if ($inlineRole) {
+        if ($inlineCreate) {
             http_response_code(500);
-            exit(json_encode(['error'=>'Could not save this role. Please try again.']));
+            exit(json_encode(['error'=>'Could not save this option. Please try again.']));
         }
         if (($error->errorInfo[1] ?? null) === 1062 && in_array($action ?? '', ['customer', 'create', 'rename_user'], true)) {
             $_SESSION['warning'] = $action === 'customer'
@@ -86,6 +95,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $redirect .= '&day=' . rawurlencode(trim($_POST['production_date'])) . '#hourly';
     } elseif (in_array($page, ['margins','yard','timesheet','attendance'], true) && is_string($_GET['day'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $_GET['day'])) {
         $redirect .= '&day=' . $_GET['day'];
+    }
+    if ($page === 'expenses') {
+        $range = overviewRange($_GET,7);
+        $paid = $action === 'expense' && !isset($_SESSION['error']) ? $_POST['paid_on'] : null;
+        if ($paid && ($paid < $range['from'] || $paid > $range['to'])) {
+            $range['from'] = $range['to'] = $paid;
+        }
+        $redirect .= '&from='.$range['from'].'&to='.$range['to'];
     }
     if ($page === 'timesheet' && is_string($_GET['product'] ?? null) && isset($products[$_GET['product']])) {
         $redirect .= '&product=' . rawurlencode($_GET['product']);
@@ -105,6 +122,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     header('Location: ' . $redirect, true, 303);
+    exit;
+}
+if (isset($_GET['receipt_photo'])) {
+    $purchase = ($_GET['page'] ?? '') === 'purchasing';
+    if (!$user || !permitted($user['role'],$purchase ? 'pricing' : 'expense')) {
+        http_response_code(403);
+        exit('Manager access required.');
+    }
+    $id = filter_var($_GET['receipt_photo'],FILTER_VALIDATE_INT);
+    $sql = $purchase ? 'SELECT mime_type,photo FROM purchase_receipts WHERE rate_id=?'
+                     : 'SELECT mime_type,photo FROM expense_receipts WHERE expense_id=?';
+    $params = [$id];
+    $suffix = '';
+    if ($purchase && isset($_GET['material'])) {
+        $material = $_GET['material'];
+        if (!in_array($material,PURCHASE_RECEIPT_MATERIALS,true)) {
+            http_response_code(404);
+            exit('Receipt unavailable.');
+        }
+        $sql = 'SELECT mime_type,photo FROM purchase_material_receipts WHERE rate_id=? AND material=?';
+        $params[] = $material;
+        $suffix = '-'.$material;
+    }
+    $photo = $id ? query($db,$sql,$params)->fetch() : null;
+    if (!$photo) {
+        http_response_code(404);
+        exit('Receipt unavailable.');
+    }
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Type: '.$photo['mime_type']);
+    $extension = explode('/',$photo['mime_type'],2)[1];
+    if ($photo['mime_type'] === 'application/pdf') {
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
+    }
+    $disposition = isset($_GET['download']) ? 'attachment' : 'inline';
+    header('Content-Disposition: '.$disposition.'; filename="receipt-'.$id.$suffix.'.'.$extension.'"');
+    echo $photo['photo'];
     exit;
 }
 if ($user) {

@@ -75,13 +75,14 @@ function dashboard(PDO $db, string $page, int $offset, bool $manager, ?string $d
     }
     if ($page === 'attendance' && $manager) {
         return attendanceRegister($db, $day ?? date('Y-m-d'), includeLateEntries: true)
-            + ['dutyRoles'=>$db->query('SELECT name FROM job_roles WHERE active=1 ORDER BY name')->fetchAll(PDO::FETCH_COLUMN)];
+            + ['maxiUnits'=>maxiOutput($db,$day ?? date('Y-m-d')), 'dutyRoles'=>$db->query('SELECT name FROM job_roles WHERE active=1 ORDER BY name')->fetchAll(PDO::FETCH_COLUMN)];
     }
     if ($page === 'roles' && $manager) return ['roles'=>jobRoles($db)];
     if ($page === 'employees' && $manager) {
         $historyId = filter_var($filters['history'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
         return $historyId ? employeeHistory($db,$historyId,$offset) : employeeDirectory($db);
     }
+    if ($page === 'expenses') return $manager ? expenseRegister($db,overviewRange($filters,$days)) : [];
     if ($page === 'profit' && !$manager) return [];
     if ($page === 'overview' || $page === 'profit') {
         $range = overviewRange($filters,$days);
@@ -127,8 +128,19 @@ function dashboard(PDO $db, string $page, int $offset, bool $manager, ?string $d
         $data['rates'] = currentRates($db);
     }
     if ($page === 'purchasing' && $manager) {
-        $data['prices'] = query($db, 'SELECT r.*, u.username FROM purchase_rates r JOIN users u ON u.id=r.actor
+        $data['prices'] = query($db, 'SELECT r.*, u.username, p.mime_type AS receipt_type
+            FROM purchase_rates r JOIN users u ON u.id=r.actor
+            LEFT JOIN purchase_receipts p ON p.rate_id=r.id
             ORDER BY r.id DESC LIMIT 26 OFFSET ?', [$offset])->fetchAll();
+        $data['materialReceipts'] = [];
+        $ids = array_column($data['prices'],'id');
+        if ($ids) {
+            $marks = implode(',',array_fill(0,count($ids),'?'));
+            foreach (query($db,"SELECT rate_id,material,mime_type FROM purchase_material_receipts
+                WHERE rate_id IN ($marks)",$ids) as $receipt) {
+                $data['materialReceipts'][$receipt['rate_id']][$receipt['material']] = $receipt['mime_type'];
+            }
+        }
     }
     if (in_array($page, ['mixtures','yard'], true)) {
         $data['mixtures'] = $db->query('SELECT * FROM mixtures ORDER BY id DESC')->fetchAll();
@@ -161,6 +173,9 @@ function dashboard(PDO $db, string $page, int $offset, bool $manager, ?string $d
     if ($page === 'overview') {
         $data['production'] = productionSeries($db,$range['days'],$last);
         if ($manager) {
+            $data['spending'] = query($db,'SELECT category, SUM(amount_cents) AS cents
+                FROM yard_expenses WHERE paid_on BETWEEN ? AND ? AND void_reason IS NULL
+                GROUP BY category ORDER BY cents DESC, category',[$first,$last])->fetchAll();
             $data['stockValues'] = productStockValues($data['stock'],$data['selling']);
             $data['periodValue'] = outputValue($db,$first,$last);
         }
@@ -170,7 +185,7 @@ function dashboard(PDO $db, string $page, int $offset, bool $manager, ?string $d
         $data['open'] = $db->query('SELECT COUNT(*) FROM orders WHERE cancelled=FALSE AND shipped<units')->fetchColumn();
     }
     if ($page === 'history' || $page === 'overview') {
-        $filter = $manager ? '' : "WHERE a.action NOT IN ('quote','accept_quote','decline_quote','payment','supplier','save_video','delete_video','rename_user','reset','toggle','create','recalculate','selling','employee','attendance','job_role','customer')";
+        $filter = $manager ? '' : "WHERE a.action NOT IN ('expense_category','expense','void_expense','quote','accept_quote','decline_quote','payment','supplier','save_video','delete_video','rename_user','reset','toggle','create','recalculate','selling','employee','attendance','job_role','customer')";
         $params = [];
         if ($page === 'overview') {
             $filter .= ($filter ? ' AND ' : 'WHERE ').'a.created_at>=? AND a.created_at<DATE_ADD(?,INTERVAL 1 DAY)';
@@ -218,7 +233,8 @@ function dashboard(PDO $db, string $page, int $offset, bool $manager, ?string $d
         ];
         if ($manager) {
             $conditions['paid'] = 'i.id IS NOT NULL';
-            $conditions['unpaid'] = 'i.id IS NULL AND (o.cancelled=FALSE OR o.shipped>0)';
+            $conditions['partpaid'] = 'i.id IS NULL AND op.id IS NOT NULL';
+            $conditions['unpaid'] = 'i.id IS NULL AND op.id IS NULL AND (o.cancelled=FALSE OR o.shipped>0)';
         }
         $status = is_string($filters['status'] ?? null) && isset($conditions[$filters['status']])
             ? $filters['status'] : 'all';
@@ -230,8 +246,10 @@ function dashboard(PDO $db, string $page, int $offset, bool $manager, ?string $d
             $where .= " AND (LOCATE(?,o.customer)>0 OR CAST(o.id AS CHAR)=? OR LOCATE(?,REPLACE(o.product,'-',' '))>0)";
             $params = [$term, ltrim($term,'#'), str_replace('-', ' ', $term)];
         }
-        $data['orders'] = query($db, "SELECT o.*, i.id invoice_id, s.finished available, s.curing, s.next_ready
-            FROM orders o LEFT JOIN paid_invoices i ON i.order_id=o.id JOIN (".stockBalancesSql().") s ON s.product=o.product WHERE $where
+        $paymentFields = $manager ? PAYMENT_FIELDS.',' : '';
+        $paymentJoin = $manager ? PAYMENT_JOIN : '';
+        $data['orders'] = query($db, "SELECT o.*, $paymentFields i.id invoice_id, s.finished available, s.curing, s.next_ready
+            FROM orders o LEFT JOIN paid_invoices i ON i.order_id=o.id $paymentJoin JOIN (".stockBalancesSql().") s ON s.product=o.product WHERE $where
             ORDER BY ($open) DESC,o.id DESC LIMIT 26 OFFSET $offset", $params)->fetchAll();
         $data['openOrders'] = (int)$db->query("SELECT COUNT(*) FROM orders o WHERE $open")->fetchColumn();
         $data['pendingUnits'] = $data['dispatchable'] = 0;

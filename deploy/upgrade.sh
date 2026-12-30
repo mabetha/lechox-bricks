@@ -28,6 +28,12 @@ if ! cmp -s lechox-private/app/schema.sql "$private/app/schema.sql"; then
         50f60fe8c14e7a36c9f7be58baf33c9bb6c2ed1c6b126be7de0b2d42c122c684) ;;
         7b2853b761272eb738e11327d142b5a6c6c5782db7cda01ca092666f1739eb75) ;;
         5aa009fa86ab6749bb9b09eda258800fd6742338589741c0dbcd0949932145d6) ;;
+        ba689328a4e2f63834e5aeb1d2ca3ce637057733a54c347044f223942b995bd4) ;;
+        c4703bb6b5822a1aa85246dbeea10d2e07996a841b391394812664f5a4d4d6ec) ;;
+        aa1434baf766036ffdeb3cde4040e4cea066e767d733cbed19f660fd465fe2e5) ;;
+        bfd2b0a8d40bd4e18eeebc464df1c1cb663882355495fe0ac7c08d0cc1992fe4) ;;
+        c0469ff4970a5506244893509bcc7ba89859750988605e62b12f1516171ef764) ;;
+        10b81e6a2b395f2950ad85ab5405b19313a587ba5348af5d0532a889aee6b309) ;;
         *) stop "Unrecognized schema. Installed schema.sql SHA-256: ${previous%% *}. No database changes made. Share this checksum for review." ;;
     esac
 fi
@@ -80,7 +86,7 @@ ln -s "$private/database.php" lechox-private/database.php
 trap 'unlink lechox-private/database.php' EXIT
 php lechox-private/bin/setup.php
 php -r 'require "lechox-private/app/db.php"; $db=database();
-foreach (["transport_cost FROM selling_prices","selling_cents,transport_cents FROM order_pricing","snapshot FROM quotations","snapshot FROM paid_invoices","vat_number FROM invoice_supplier","duties FROM attendance_duties","youtube_id,title,is_short,published,position FROM site_videos","username FROM users","address_line1,address_line2 FROM customers","production_hour FROM activity","name FROM customer_villages","cost_cents FROM attendance"] as $fields)
+foreach (["amount_cents,balance_cents,snapshot FROM order_payments","transport_cost FROM selling_prices","selling_cents,transport_cents FROM order_pricing","snapshot FROM quotations","snapshot FROM paid_invoices","vat_number FROM invoice_supplier","duties FROM attendance_duties","youtube_id,title,is_short,published,position FROM site_videos","username FROM users","address_line1,address_line2 FROM customers","production_hour FROM activity","name FROM customer_villages","cost_cents FROM attendance"] as $fields)
     $db->query("SELECT ".$fields." LIMIT 0");'
 while IFS= read -r source; do
     dest="$HOME/$source"

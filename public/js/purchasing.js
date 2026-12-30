@@ -4,6 +4,20 @@
   const reset = form.querySelector('[type="reset"]');
   const save = form.querySelector('[type="submit"]');
   const status = form.querySelector('#price-status');
+  const attachments = [...form.querySelectorAll('.material-attachment')];
+  const count = form.querySelector('#receipt-count');
+  function updateReceipts() {
+    let total = 0;
+    for (const panel of attachments) {
+      const state = panel.querySelector('.receipt-photo').dataset.state;
+      if (state === 'ready') total++;
+      panel.querySelector('[data-attachment-label]').textContent =
+        state === 'ready' ? 'Receipt attached' : state === 'blocked' ? 'Check receipt' : 'Attach receipt';
+    }
+    count.hidden = !total;
+    count.textContent = total === 1 ? '1 receipt attached' : total + ' receipts attached';
+    updateRates();
+  }
   const format = new Intl.NumberFormat('en-ZA', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const money = value => value === null ? '—' : 'R' + format.format(value);
 
@@ -36,12 +50,15 @@
       (input.value === '' || input.defaultValue === '' ? input.value !== input.defaultValue :
         input.valueAsNumber !== Number(input.defaultValue))).length;
     const complete = inputs.every(input => input.validity.valid);
-    reset.hidden = !changed;
-    save.disabled = complete && !changed;
+    const receipt = form.dataset.receipt;
+    reset.hidden = !changed && !receipt;
+    save.disabled = receipt === 'blocked' || (complete && !changed && !receipt);
     status.textContent = !complete ? 'Complete all six fields to save prices.' :
+      !changed && receipt === 'ready' ? 'Saving creates a new list at the current prices.' :
       !changed ? 'Current prices' : changed + (changed === 1 ? ' field changed' : ' fields changed');
   }
 
+  form.addEventListener('receiptchange', updateReceipts);
   form.addEventListener('input', updateRates);
   form.addEventListener('reset', () => requestAnimationFrame(updateRates));
   updateRates();

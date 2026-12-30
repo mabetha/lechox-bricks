@@ -32,7 +32,7 @@
       search.placeholder = 'Search villages';
       search.maxLength = 100;
     }
-    const create = popup.querySelector('.create-role');
+    const create = popup.querySelector('.create-option');
     let index = -1;
     let filtering = false;
 
@@ -165,7 +165,7 @@
       } else if (event.target === create) {
         const name = filtering ? search.value.trim() : '';
         sync();
-        document.querySelector('#new-role').dispatchEvent(new CustomEvent('create-role', {detail: {name, choose}}));
+        document.getElementById(create.getAttribute('aria-controls')).dispatchEvent(new CustomEvent('create-option', {detail: {name, choose}}));
       }
     });
   }

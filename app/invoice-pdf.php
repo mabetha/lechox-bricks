@@ -166,7 +166,7 @@ function invoicePdf(array $invoice): string
         $page->text(42,42,'To accept, call 063 917 6329 or email info@lechoxbricks.co.za and quote '.$number.'.',10);
         return $page->render();
     }
-    $page->text(42,$y-24,'PAYMENT RECEIVED',9);
+    $page->text(42,$y-24,($bill['payment_count'] ?? 1)>1 ? 'PAID IN '.$bill['payment_count'].' PAYMENTS · FINAL PAYMENT' : 'PAYMENT RECEIVED',9);
     $end = $page->text(42,$y-43,$invoice['paid_on'].' · '.PAYMENT_METHODS[$invoice['method']].' · '.$invoice['reference'],10);
     if ($end < 65) throw new DomainException('Address exceeds PDF page');
     $page->text(42,42,'Thank you for your business.');

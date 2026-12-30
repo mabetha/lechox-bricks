@@ -2,7 +2,7 @@
 <?php if ($manager): ?>
   <?php require __DIR__.'/order-form.php' ?>
   <?php require __DIR__.'/payment.php' ?>
-  <script defer src="/js/payment.js?v=transport3"></script>
+  <script defer src="/js/payment.js?v=instalments1"></script>
 <?php endif ?>
 <script src="/js/order-actions.js" defer></script>
 <div class="order-summary" aria-label="All orders">
@@ -17,7 +17,7 @@ $filters = $data['filters'];
 $filtered = $filters['status'] !== 'all' || $filters['q'] !== '';
 $states = ['all'=>'All orders','open'=>'Open orders','ready'=>'Can dispatch','waiting'=>'Waiting for stock',
     'partial'=>'Partially dispatched','complete'=>'Complete','cancelled'=>'Cancelled'];
-if ($manager) $states += ['paid'=>'Paid','unpaid'=>'Unpaid'];
+if ($manager) $states += ['paid'=>'Paid','partpaid'=>'Partially paid','unpaid'=>'Unpaid'];
 ?>
 <form method="get" class="order-filters">
   <input type="hidden" name="page" value="orders">
@@ -97,23 +97,25 @@ if ($manager) $states += ['paid'=>'Paid','unpaid'=>'Unpaid'];
     <?php if ($manager): ?>
       <td>
         <?php if ($order['invoice_id']): ?>
-          <strong class="order-status complete">Paid</strong>
+          <strong class="order-status complete">Paid</strong><small>Balance R0.00</small>
           <small><a href="?page=orders&amp;invoice=<?= e($order['id']) ?>">Invoice <?= e(invoiceNumber($order['invoice_id'])) ?></a></small>
           <small><a href="?page=orders&amp;invoice=<?= e($order['id']) ?>&amp;download=pdf">Download PDF</a></small>
         <?php elseif ($order['cancelled'] && !$order['shipped']): ?>—
         <?php else: ?>
-          <strong class="order-status waiting">Unpaid</strong>
-          <small><a href="?page=orders&amp;pay=<?= e($order['id']) ?>#payment">Mark as paid</a></small>
+          <strong class="order-status waiting"><?= $order['payment_id'] ? 'Partially paid' : 'Unpaid' ?></strong>
+          <?php if ($order['payment_id']): ?><small>Paid <?= invoiceRand((int)$order['received_cents']) ?></small><?php endif ?>
+          <?php if ($order['due_cents'] !== null): ?><small><strong>Balance <?= invoiceRand((int)$order['due_cents']) ?></strong></small><?php endif ?>
+          <small><a href="?page=orders&amp;pay=<?= e($order['id']) ?>#payment">Record payment</a></small>
         <?php endif ?>
       </td>
     <?php endif ?>
     <td>
-      <?php if ($open && ($limit || ($manager && !$order['invoice_id']))): ?>
+      <?php if ($open && ($limit || ($manager && !$order['invoice_id'] && !$order['payment_id']))): ?>
         <div class="order-actions">
           <?php foreach (['dispatch'=>'Dispatch','cancel'=>'Cancel'] as $kind=>$label): ?>
             <?php
               $dispatching = $kind === 'dispatch';
-              if ($dispatching ? !$order['available'] : (!$manager || $order['invoice_id'])) continue;
+              if ($dispatching ? !$order['available'] : (!$manager || $order['invoice_id'] || $order['payment_id'])) continue;
               $dialogId = $kind.'-'.$order['id'];
             ?>
             <button type="button" class="<?= e($kind) ?>" aria-haspopup="dialog" aria-controls="<?= e($dialogId) ?>"

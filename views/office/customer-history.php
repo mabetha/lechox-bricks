@@ -58,18 +58,30 @@ $only = $data['invoicesOnly'];
             </details>
           <?php endif ?>
         </td>
+        <td>
+          <?php if ($cancelled): ?>—
+          <?php else: ?>
+            <strong><?= $order['invoice_id'] ? 'Paid' : ($order['payment_id'] ? 'Partially paid' : 'Unpaid') ?></strong>
+            <small>Paid <?= invoiceRand((int)$order['received_cents']) ?></small>
+            <?php if ($order['due_cents'] !== null): ?><small><strong>Balance <?= invoiceRand((int)$order['due_cents']) ?></strong></small><?php endif ?>
+            <?php if (!empty($data['payments'][$orderId])): ?>
+              <details><summary>Payment history</summary>
+              <?php foreach ($data['payments'][$orderId] as $receipt): ?>
+                <p><?= e($receipt['paid_on']) ?> · <?= invoiceRand($receipt['amount_cents']) ?> · <?= e(PAYMENT_METHODS[$receipt['method']]) ?> · <?= e($receipt['reference']) ?><br>Balance <?= invoiceRand($receipt['balance_cents']) ?></p>
+              <?php endforeach ?>
+              </details>
+            <?php elseif ($order['invoice_id']): ?>
+              <small><?= e($order['paid_on']) ?> · <?= e(PAYMENT_METHODS[$order['method']]) ?> · <?= e($order['reference']) ?></small>
+            <?php endif ?>
+          <?php endif ?>
+        </td>
         <?php if ($order['invoice_id']): ?>
-          <td><strong><?= invoiceRand($order['total_cents']) ?> paid</strong>
-            <small><?= e($order['paid_on']) ?> · <?= e(PAYMENT_METHODS[$order['method']]) ?></small>
-            <small><?= e($order['reference']) ?></small>
-          </td>
           <td><a href="?page=orders&amp;invoice=<?= e($orderId) ?>"><?= e(invoiceNumber($order['invoice_id'])) ?></a>
             <small>Issued <?= e(substr($order['issued_at'],0,10)) ?></small>
             <a href="?page=orders&amp;invoice=<?= e($orderId) ?>&amp;download=pdf" aria-label="Download <?= e(invoiceNumber($order['invoice_id'])) ?> PDF">Download PDF</a>
           </td>
         <?php else: ?>
-          <td><?= $cancelled ? '—' : 'Unpaid' ?></td>
-          <td><?php if (!$cancelled): ?><a href="?page=orders&amp;pay=<?= e($orderId) ?>#payment">Mark as paid</a><?php else: ?>—<?php endif ?></td>
+          <td><?php if (!$cancelled): ?><a href="?page=orders&amp;pay=<?= e($orderId) ?>#payment">Record payment</a><?php else: ?>—<?php endif ?></td>
         <?php endif ?>
       </tr>
     <?php endforeach ?>

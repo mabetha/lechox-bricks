@@ -14,7 +14,8 @@
     <?php if ($page === 'yard'): ?><link rel="stylesheet" href="/css/yard.css"><?php endif ?>
     <script defer src="/js/tables.js"></script>
     <link rel="stylesheet" href="/css/dropdowns.css">
-    <script defer src="/js/dropdowns.js"></script>
+    <?php if (in_array($page,['employees','expenses'],true)): ?><link rel="stylesheet" href="/css/create-option.css"><?php endif ?>
+    <script defer src="/js/dropdowns.js?v=2"></script>
   <?php endif ?>
 </head>
 <body class="<?= $user ? 'workspace' : 'signin' ?>">

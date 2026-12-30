@@ -152,6 +152,7 @@ foreach (['cancelled'=>1,'complete'=>1,'waiting'=>0,'partial'=>0] as $filter=>$e
 check(count(dashboard($db,'orders',0,false,filters:['q'=>'Example'])['orders'])===1,'Customer search');
 $pages = ['overview'=>'Overview','yard'=>'Yard','materials'=>'Material inventory','orders'=>'Orders','users'=>'Team','history'=>'History','mixtures'=>'Mixtures','purchasing'=>'Purchasing'];
 $offset = 0;
+require __DIR__.'/expenses.php';
 $_SESSION['token']='test';
 foreach ([$admin,$managerUser,$supervisor] as $user) {
     $navigation = officeNavigation($user['role']);
@@ -162,6 +163,7 @@ foreach ([$admin,$managerUser,$supervisor] as $user) {
     check(isset($routes['users']) === ($user['role']==='admin'), 'Staff accounts visibility');
     check(isset($navigation['People']) === $manager, 'People group visibility');
     check(isset($routes['margins']) === $manager && isset($routes['purchasing']) === $manager, 'Commercial visibility');
+    check(isset($routes['expenses']) === $manager, 'Expense menu permissions');
     check(isset($routes['profit']) === $manager, 'Profit menu permissions');
     if (!$manager) check(dashboard($db,'profit',0,false)===[], 'Restricted profit data');
     foreach ($routes as $page=>$title) {
@@ -198,7 +200,13 @@ foreach ([$admin,$managerUser,$supervisor] as $user) {
         }
         if ($page==='overview') {
             check(str_contains($html,'Value of products in stock')===$manager && str_contains($html,'Raw materials in stock')===$manager,'Overview valuation permissions');
+            check(isset($data['spending'])===$manager && str_contains($html,'id="expense-heading"')===$manager,'Overview expense permissions');
             check(!isset($data['profit']) && !str_contains($html,'class="period-profit"'),'Profit removed from overview');
+        }
+        if ($page==='expenses') {
+            check(str_contains($html,'aria-controls="new-category">+ Create new category')
+                && str_contains($html,'<dialog id="new-category"')
+                && str_contains($html,'/js/create-option.js'),'Create category from expense picker');
         }
         if ($page==='profit') {
             check(isset($data['profit']) && str_contains($html,'class="period-profit"')
@@ -255,6 +263,9 @@ reject(fn()=>record($db,$supervisor,'pricing',$rates));
 foreach (['sieve_loss'=>'100','load_tonnes'=>'0','transport_price'=>'-1','sand_price'=>'0'] as $key=>$value) {
     reject(fn()=>record($db,$managerUser,'pricing',[$key=>$value]+$rates));
 }
+$beforeUpload = currentRates($db);
+reject(fn()=>record($db,$managerUser,'pricing',$rates,['receipt_sand'=>['error'=>UPLOAD_ERR_INI_SIZE]]));
+check(currentRates($db)===$beforeUpload,'Failed receipt upload rolls back prices');
 record($db,$managerUser,'pricing',$rates);
 $ratesId = currentRates($db)['id'];
 $mix = ['rate_id'=>$ratesId,'crusher_tonnes'=>'2','sand_volume'=>'4.90','bag_price'=>'1']+$entry;
@@ -279,6 +290,10 @@ foreach (['yard','purchasing'] as $page) {
     ob_start();
     require "$root/views/office/layout.php";
     $html = ob_get_clean();
+    if ($page==='purchasing') {
+        check(str_contains($html,'multipart/form-data') && substr_count($html,'capture="environment"')===3
+            && str_contains($html,'application/pdf') && str_contains($html,'id="receipt-viewer"'),'Purchasing receipt controls');
+    }
     check(str_contains($html, $page==='yard' ? 'R1260.00' : 'name="sieve_loss"'),'Purchasing display');
 }
 $recipe = ['name'=>'Mix A','cement_kg'=>'25','sand_barrows'=>'3','crusher_buckets'=>'2','bucket_litres'=>'20'];
@@ -531,6 +546,7 @@ check(end(dashboard($db,'yard',0,true)['margins'])['labour']==900,'Corrected rat
 check(query($db,'SELECT cost_cents FROM attendance WHERE employee_id=? AND revision=1',[$dailyId])->fetchColumn()==37550,'Preserve original attendance revision');
 reject(fn()=>record($db,$admin,'attendance',['work_day'=>$today,"version_$dailyId"=>'1-1',"mark_$dailyId"=>'absent']));
 ob_start();
+$data['maxiUnits'] = maxiOutput($db,$today);
 require "$root/views/office/attendance.php";
 $html = ob_get_clean();
 check(str_contains($html,'R900.00'),'Updated attendance total displayed');

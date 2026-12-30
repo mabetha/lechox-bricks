@@ -1,5 +1,9 @@
 (() => {
   const form = document.querySelector('#attendance');
+  const target = Number(form.dataset.target);
+  const maxiUnits = Number(form.dataset.maxi);
+  const pieceLabel = duty => Number(duty.quantity).toLocaleString() + ' Maxi Bricks × ≈ R' +
+    (Number(duty.rate) / target).toFixed(6) + ' each';
   const rows = [...form.querySelectorAll('.attendance-row')];
   if (!rows.length) return;
   const search = document.querySelector('#attendance-search');
@@ -44,6 +48,7 @@
   function costCents({basis, rate, quantity}) {
     const cents = Math.round(Number(rate) * 100);
     switch (basis) {
+      case 'maxi': return Math.round(cents * Number(quantity) / target);
       case 'hour': return Math.round(cents * Math.round(quantity * 100) / 100);
       case 'unit': return cents * quantity;
       case 'week':
@@ -69,14 +74,16 @@
       fields.hidden = fields.disabled = !enabled.checked;
       if (!enabled.checked) continue;
       const option = basis.selectedOptions[0];
-      qty.parentElement.hidden = qty.disabled = basis.value === 'day';
+      const maxi = basis.value === 'maxi';
+      rate.previousElementSibling.textContent = maxi ? 'Full pay for 7,000 bricks (R)' : 'Rate (R)';
+      qty.parentElement.hidden = qty.disabled = basis.value === 'day' || maxi;
       qty.previousElementSibling.textContent = basis.value === 'unit' ?
         {production: 'Bricks produced', stacking: 'Bricks stacked', delivery: 'Bricks delivered', sieving: 'Units of sand sieved'}[key] : option.dataset.label;
       qty.max = option.dataset.max;
       qty.min = qty.step = basis.value === 'hour' ? '0.01' : '1';
       role.setCustomValidity(role.value.trim() ? '' : 'Enter a job role.');
       if (![role,rate,qty].every(input => input.validity.valid)) valid = false;
-      const quantity = qty.disabled ? '1' : qty.value;
+      const quantity = maxi ? String(maxiUnits) : qty.disabled ? '1' : qty.value;
       if (basis.value === 'hour') hours += Math.round(Number(quantity) * 100);
       duties[key] = {role: role.value.trim(), rate: rate.value, basis: basis.value, quantity};
       total += costCents(duties[key]);
@@ -84,9 +91,17 @@
     const empty = !Object.keys(duties).length;
     editor.querySelector('output').value = empty ? 'Select at least one duty.' : hours > 2400 ?
       'Combined hours cannot exceed 24.' : valid ? 'Daily pay · ' + money(total) : 'Complete the selected duties.';
-    editor.querySelector('button[type=submit]').disabled = empty || hours > 2400;
+    const piece = duties.production?.basis === 'maxi' ? duties.production : null;
+    if (piece && valid && hours <= 2400) {
+      editor.querySelector('output').value += ' · ' + pieceLabel(piece) + ' · Production pay ' + money(costCents(piece));
+    }
+    editor.querySelector('button[type=submit]').disabled = empty || hours > 2400 || Boolean(piece && !maxiUnits);
     return duties;
   }
+  const productionGroup = groups.find(group => group.key === 'production');
+  productionGroup.basis.addEventListener('input', () => {
+    if (productionGroup.basis.value === 'maxi' && selected.dataset.basis !== 'day') productionGroup.rate.value = '';
+  });
   for (const row of rows) {
     row.querySelector('.set-duties').addEventListener('click', () => {
       selected = row;
@@ -134,7 +149,9 @@
       row.querySelector('.standard-work').hidden = Boolean(custom);
       row.querySelector('.set-duties').textContent = custom ? 'Edit duties' : 'Set duties';
       row.querySelector('.duty-summary').textContent = custom ? active.map(({key,title}) =>
-        title + ' · ' + duties[key].role + ' · ' + money(costCents(duties[key]))).join('\n') : '';
+        title + ' · ' + duties[key].role + ' · ' + money(costCents(duties[key])) +
+        (duties[key].basis === 'maxi' ? ' · ' + pieceLabel(duties[key]) +
+          (Number(duties[key].quantity) !== maxiUnits ? ' · Output changed. Edit duties to recalculate.' : '') : '')).join('\n') : '';
       const day = row.querySelector('.day-quantity');
       if (day) day.textContent = working ? '1 day' : '—';
       const input = row.querySelector('input[type=number]');

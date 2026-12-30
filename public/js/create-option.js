@@ -1,15 +1,15 @@
 (() => {
-  const dialog = document.querySelector('#new-role');
+  const dialog = document.querySelector('.picker-dialog');
   const form = dialog.querySelector('form');
   const error = form.querySelector('[role="alert"]');
   const submit = form.querySelector('[type="submit"]');
   const cancel = form.querySelector('[data-dismiss]');
-  let assignRole;
+  let chooseOption;
 
-  const selects = [...document.querySelectorAll('.role-picker select')];
-  dialog.addEventListener('create-role', event => {
-    assignRole = event.detail.choose;
-    form.elements.namedItem('name').value = event.detail.name;
+  const selects = [...document.querySelectorAll('.option-picker select')];
+  dialog.addEventListener('create-option', event => {
+    chooseOption = event.detail.choose;
+    form.querySelector('[autofocus]').value = event.detail.name;
     error.hidden = true;
     dialog.showModal();
   });
@@ -38,14 +38,15 @@
         return;
       }
       document.querySelectorAll('input[name="token"]').forEach(input => input.value = result.token);
+      const {name, id} = result.role ?? {name: result.category, id: result.category};
       for (const select of selects) {
-        const before = [...select.options].find(option => option.value && option.text.localeCompare(result.role.name) > 0);
-        select.add(new Option(result.role.name, result.role.id), before || null);
+        const before = [...select.options].find(option => option.value && option.text.localeCompare(name) > 0);
+        select.add(new Option(name, id), before || null);
       }
-      assignRole(String(result.role.id));
+      chooseOption(String(id));
       dialog.close();
     } catch {
-      error.textContent = 'Could not confirm the new role. Check your connection and try again.';
+      error.textContent = 'Could not confirm the new option. Check your connection and try again.';
       error.hidden = false;
     } finally {
       submit.disabled = cancel.disabled = false;

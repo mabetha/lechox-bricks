@@ -10,6 +10,7 @@
     <g id="i-mixtures"><path d="M8 3h8m-6 0v6l-7 10q-1 2 2 2h14q3 0 2-2L14 9V3M7 14q3-2 5 0t5 0"/></g>
     <g id="i-orders"><path d="M3 17V5h12v12H9m6-9h4l3 5v4h-1M3 17h1m11 0h1"/><circle cx="6.5" cy="17" r="2.5"/><circle cx="18.5" cy="17" r="2.5"/></g>
     <g id="i-purchasing"><path d="M2 3h3l3 13h11l3-9H6M10 20h.1M18 20h.1"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></g>
+    <g id="i-expenses"><path d="M4 6h16v14H4zM4 6l13-4v4M20 11h-6v4h6"/></g>
     <g id="i-profit"><path d="M4 3h16v18H4zM8 7h8M8 11h2m4 0h2M8 15h2m4 0h2"/></g>
     <g id="i-margins"><path d="M3 3v18h18M6 15l5-5 4 3 6-8m-6 0h6v6"/></g>
     <g id="i-attendance"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4m8-4v4M8 13l3 3 5-6"/></g>

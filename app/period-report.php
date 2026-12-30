@@ -101,10 +101,18 @@ function periodProfit(PDO $db, string $first, string $last): array
             if ($line['product'] === $product) $costs[$product][] = $line;
         }
     }
+    // Legacy invoices predate the payment ledger. Count their single receipt once.
+    $receipts = (int)query($db,'SELECT
+        (SELECT COALESCE(SUM(amount_cents),0) FROM order_payments WHERE paid_on BETWEEN ? AND ?) +
+        (SELECT COALESCE(SUM(i.total_cents),0) FROM paid_invoices i WHERE i.paid_on BETWEEN ? AND ?
+         AND NOT EXISTS (SELECT 1 FROM order_payments p WHERE p.order_id=i.order_id))',
+        [$first,$last,$first,$last])->fetchColumn();
     $sales = $paid-$vat;
     $expense = estimatedSoldCost($sold,$costs);
-    $profit = $expense === null ? null : $sales-$expense-$stacking-$delivery-$sieving-$idle;
-    return compact('paid','vat','count','sales','expense','stacking','delivery','sieving','idle','profit','prior','incomplete');
+    $overheads = (int)query($db,'SELECT SUM(amount_cents) FROM yard_expenses
+        WHERE overhead=1 AND void_reason IS NULL AND paid_on BETWEEN ? AND ?',[$first,$last])->fetchColumn();
+    $profit = $expense === null ? null : $sales-$expense-$stacking-$delivery-$sieving-$idle-$overheads;
+    return compact('receipts','paid','vat','count','sales','expense','stacking','delivery','sieving','idle','overheads','profit','prior','incomplete');
 }
 
 function estimatedSoldCost(array $sold, array $costs): ?int

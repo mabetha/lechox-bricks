@@ -8,8 +8,24 @@ const ATTENDANCE_INPUTS = [
 
 const WORK_DUTIES = ['production'=>'Production', 'stacking'=>'Brick stacking', 'delivery'=>'Brick delivery', 'sieving'=>'Sand sieving'];
 
+const MAXI_TARGET = 7000;
+
+function maxiOutput(PDO $db, string $day): int
+{
+    return (int)query($db,"SELECT COALESCE(SUM(units),0) FROM activity
+        WHERE action='produce' AND product='maxi-bricks' AND COALESCE(production_date,DATE(created_at))=?",[$day])->fetchColumn();
+}
+
+function maxiPay(string $rate, int $units): int
+{
+    if ($units <= 0) throw new DomainException('Record Maxi Brick production before applying piece pay.');
+    $cents = (int)round((float)$rate*100);
+    if ($units > intdiv(PHP_INT_MAX-3500,$cents)) throw new DomainException('Check the Maxi Brick quantity.');
+    return intdiv($cents*$units + intdiv(MAXI_TARGET,2), MAXI_TARGET);
+}
+
 // Only accept role, rate, basis and quantity. Never use costs supplied by a browser.
-function attendanceDuties(string $json): array
+function attendanceDuties(string $json, int $maxiUnits): array
 {
     $items = json_decode($json, true, 5);
     if (!is_array($items) || array_diff_key($items, WORK_DUTIES)) {
@@ -23,10 +39,14 @@ function attendanceDuties(string $json): array
         if (!is_array($item)) throw new DomainException("Check $label.");
         $role = field($item, 'role', 100);
         $basis = field($item, 'basis');
-        if (!isset(PAY_PERIODS[$basis])) throw new DomainException("Check the pay basis for $label.");
+        if ($basis === 'maxi' && $key === 'production') {
+            if (($item['quantity'] ?? '') !== (string)$maxiUnits) {
+                throw new DomainException('Maxi Brick output changed. Reload attendance and reapply the production duty.');
+            }
+        } elseif (!isset(PAY_PERIODS[$basis])) throw new DomainException("Check the pay basis for $label.");
         $rate = number_format((float)decimalInput(['rate'=>field($item,'rate')], 'rate'), 2, '.', '');
         $quantity = $basis === 'day' ? '1' : field($item,'quantity',12);
-        $cost = attendanceCost($basis, $rate, $quantity);
+        $cost = $basis === 'maxi' ? maxiPay($rate,$maxiUnits) : attendanceCost($basis, $rate, $quantity);
         if ($basis === 'hour') $hours += (int)round((float)$quantity * 100);
         $duties[$key] = compact('role','basis','rate','quantity','cost');
     }
@@ -121,6 +141,7 @@ function saveAttendance(PDO $db, int $actor, array $data): string
         throw new DomainException('Choose a valid attendance date up to today.');
     }
     $changed = 0;
+    $maxiUnits = maxiOutput($db,$day);
     $register = attendanceRegister($db,$day,includeLateEntries: true);
     foreach ($register['roster'] as $row) {
         $id = $row['employee_id'];
@@ -135,7 +156,10 @@ function saveAttendance(PDO $db, int $actor, array $data): string
         $cost = 0;
         if ($mark === 'present') {
             if (isset($data["duties_$id"])) {
-                $duties = attendanceDuties($data["duties_$id"]);
+                $submitted = $data["duties_$id"];
+                // Preserve saved piece pay when editing a different worker after a production correction.
+                $duties = $submitted === json_encode($row['duties'],JSON_THROW_ON_ERROR)
+                    ? $row['duties'] : attendanceDuties($submitted,$maxiUnits);
             } elseif ($row['duties']) {
                 throw new DomainException('Reload the register to confirm saved duties.');
             }

@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/receipts.php';
+require_once __DIR__.'/expenses.php';
 require_once __DIR__.'/videos.php';
 require_once __DIR__.'/invoices.php';
 require_once __DIR__.'/quotations.php';
@@ -17,7 +19,7 @@ function permitted(string $role, string $action): bool
 {
     return match ($action) {
         'hour_count', 'produce', 'dispatch', 'receive' => in_array($role, ['admin', 'manager', 'supervisor'], true),
-        'quote', 'accept_quote', 'decline_quote', 'payment', 'customer', 'attendance', 'employee', 'job_role', 'order', 'cancel', 'adjust', 'pricing', 'recalculate', 'selling', 'mixture', 'material_adjust' => in_array($role, ['admin', 'manager'], true),
+        'expense_category', 'expense', 'void_expense', 'quote', 'accept_quote', 'decline_quote', 'payment', 'customer', 'attendance', 'employee', 'job_role', 'order', 'cancel', 'adjust', 'pricing', 'recalculate', 'selling', 'mixture', 'material_adjust' => in_array($role, ['admin', 'manager'], true),
         'supplier', 'create', 'toggle', 'reset', 'rename_user', 'save_video', 'delete_video' => $role === 'admin',
         default => false,
     };
@@ -109,7 +111,7 @@ function openOrder(PDO $db, array $data): array
 }
 
 // Row locks serialize competing dispatches. History commits with the change.
-function record(PDO $db, array $actor, string $action, array $data): ?array
+function record(PDO $db, array $actor, string $action, array $data, array $files = []): ?array
 {
     $db->beginTransaction();
     try {
@@ -124,6 +126,16 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
         $result = null;
         $entries = [];
         switch ($action) {
+            case 'expense_category':
+                $note = addExpenseCategory($db,$data);
+                $result = ['category'=>$note];
+                break;
+
+            case 'expense':
+            case 'void_expense':
+                $note = recordExpense($db,(int)$user['id'],$action,$data,$files['receipt_photo'] ?? null);
+                break;
+
             case 'hour_count':
                 saveHourlyCounts($db, (int)$user['id'], $data);
                 $db->commit();
@@ -186,6 +198,12 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
 
             case 'pricing':
                 $rateId = saveRates($db, $user['id'], $data);
+                // Keep older forms open during the upgrade usable.
+                if (isset($files['receipt_photo'])) saveReceipt($db,'pricing',$rateId,$files['receipt_photo']);
+                foreach (PURCHASE_RECEIPT_MATERIALS as $material) {
+                    $file = $files['receipt_'.$material] ?? null;
+                    if ($file !== null) saveReceipt($db,'pricing',$rateId,$file,$material);
+                }
                 $note = "Saved price list #$rateId";
                 break;
 
@@ -262,6 +280,7 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
                 $orderId = filter_var($data['order'] ?? null,FILTER_VALIDATE_INT);
                 if (!$orderId) throw new DomainException('Choose an order.');
                 $note = recordPayment($db,(int)$user['id'],$orderId,$data);
+                $result = ['settled'=>(bool)query($db,'SELECT id FROM paid_invoices WHERE order_id=?',[$orderId])->fetchColumn(),'message'=>$note];
                 break;
 
             case 'customer':
@@ -291,8 +310,8 @@ function record(PDO $db, array $actor, string $action, array $data): ?array
                 $orderId = $order['id'];
                 $product = $order['product'];
                 if ($action === 'cancel') {
-                    if (query($db,'SELECT id FROM paid_invoices WHERE order_id=?',[$orderId])->fetchColumn()) {
-                        throw new DomainException('This order has a paid invoice. Resolve the payment before cancelling.');
+                    if (query($db,'SELECT id FROM paid_invoices WHERE order_id=? UNION ALL SELECT id FROM order_payments WHERE order_id=?',[$orderId,$orderId])->fetchColumn()) {
+                        throw new DomainException('This order has payments and cannot be cancelled.');
                     }
                     $note = field($data, 'reason');
                     query($db, 'UPDATE orders SET cancelled=TRUE WHERE id=?', [$orderId]);
