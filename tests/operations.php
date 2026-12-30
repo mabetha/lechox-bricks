@@ -43,9 +43,9 @@ login($db,'Supervisor@example.com',$password);
 $supervisor = currentUser($db);
 $managerUser = $db->query("SELECT * FROM users WHERE role='manager'")->fetch();
 check($supervisor['username']==='supervisor','Default staff username');
-reject(fn()=>record($db,$supervisor,'rename_user',['user'=>$admin['id'],'username'=>'other']));
-reject(fn()=>record($db,$admin,'rename_user',['user'=>$admin['id'],'username'=>'invalid@example.com']));
-record($db,$admin,'rename_user',['user'=>$admin['id'],'username'=>'YardLead']);
+reject(fn()=>record($db,$supervisor,'rename_user',['user'=>(string)$admin['id'],'username'=>'other']));
+reject(fn()=>record($db,$admin,'rename_user',['user'=>(string)$admin['id'],'username'=>'invalid@example.com']));
+record($db,$admin,'rename_user',['user'=>(string)$admin['id'],'username'=>'YardLead']);
 $admin = $db->query("SELECT * FROM users WHERE role='admin'")->fetch();
 $history = dashboard($db,'history',0,true)['history'];
 check($history[0]['username']==='YardLead' && $history[0]['note']==='admin → YardLead','Username change audit');
@@ -68,7 +68,7 @@ record($db,$managerUser,'material_adjust',['material'=>'cement','direction'=>'re
 check(materialBalances($db)['cement']==29,'Corrections');
 reject(fn()=>record($db,$supervisor,'order',$entry));
 reject(fn()=>record($db,$supervisor,'adjust',$entry+['reason'=>'count']));
-reject(fn()=>record($db,$managerUser,'toggle',['user'=>$admin['id']]));
+reject(fn()=>record($db,$managerUser,'toggle',['user'=>(string)$admin['id']]));
 foreach (['0', '-1', '1.999', 'abc', ''] as $invalid) {
     reject(fn()=>record($db,$supervisor,'produce',['cement_bags'=>$invalid]+$entry));
     reject(fn()=>record($db,$supervisor,'produce',['bag_price'=>$invalid]+$entry));
@@ -199,6 +199,12 @@ foreach ([$admin,$managerUser,$supervisor] as $user) {
                 'New day shows one input per hour for the default product');
         }
         if ($page==='overview') {
+            check(str_contains($html,'Last 30 days') && str_contains($html,'Stock on hand'),'Dashboard charts');
+            if ($manager) {
+                $productionAt = strpos($html,'id="production-heading"');
+                $expensesAt = strpos($html,'id="expense-heading"');
+                check($productionAt!==false && $productionAt<$expensesAt && $expensesAt<strpos($html,'class="overview-values"'),'Production followed by expenses and stock values');
+            }
             check(str_contains($html,'Value of products in stock')===$manager && str_contains($html,'Raw materials in stock')===$manager,'Overview valuation permissions');
             check(isset($data['spending'])===$manager && str_contains($html,'id="expense-heading"')===$manager,'Overview expense permissions');
             check(!isset($data['profit']) && !str_contains($html,'class="period-profit"'),'Profit removed from overview');
@@ -211,7 +217,6 @@ foreach ([$admin,$managerUser,$supervisor] as $user) {
         if ($page==='profit') {
             check(isset($data['profit']) && str_contains($html,'class="period-profit"')
                 && str_contains($html,'?page=profit&amp;period=month'),'Standalone profit report');
-            check(str_contains($html,'Last 30 days') && str_contains($html,'Stock on hand'),'Dashboard charts');
         }
         if ($page==='materials') {
             check(str_contains($html,'19.6 m³'),'Material history');

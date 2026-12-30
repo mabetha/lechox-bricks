@@ -20,6 +20,7 @@ function testDuties(PDO $db, int $actor): void
         $read = fn()=>array_column(attendanceRegister($db,$day)['roster'],null,'employee_id')[$id];
         $tasks = [
             'production'=>['role'=>'Operator','rate'=>'40','basis'=>'hour','quantity'=>'5.5'],
+            'sales'=>['role'=>'Sales','rate'=>'12.50','basis'=>'unit','quantity'=>'3','cost'=>1],
             'sieving'=>['role'=>'Sand siever','rate'=>'25','basis'=>'unit','quantity'=>'3'],
             'stacking'=>['role'=>'Stacker','rate'=>'0.25','basis'=>'unit','quantity'=>'400','cost'=>1],
         ];
@@ -28,13 +29,16 @@ function testDuties(PDO $db, int $actor): void
         $baseline = periodProfit($db,$day,$day);
         $write('1-0',$tasks);
         $expenses = periodProfit($db,$day,$day);
+        check($expenses['salesPay']===$baseline['salesPay']+3750,'Sales wages expensed separately');
         check($expenses['sieving']===$baseline['sieving']+7500,'Sand sieving expensed separately');
         check($expenses['stacking']===$baseline['stacking']+10000,'Separate stacking expense');
         $after = attendanceRegister($db,$day);
-        check($after['present']===$before['present']+1 && $after['labour']===($before['labour']??0)+39500,'One employee, three duty costs');
+        check($after['present']===$before['present']+1 && $after['labour']===($before['labour']??0)+43250,'One employee, four duty costs');
         check($after['production_labour']===$previousProduction+22000,'Only production pay reaches batch costs');
         check($read()['duties']['stacking']['cost']===10000,'Server calculates stacking pay');
         $history = dashboard($db,'employees',0,true,null,7,['history'=>$id]);
+        check($history['shifts'][$day]['current']['duties']['sales']['cost']===3750,'Sales pay in history');
+        reject(fn()=>$write('1-1',['sales'=>['rate'=>'0']+$tasks['sales']]));
         check($history['shifts'][$day]['current']['duties']['production']['cost']===22000,'History separates production');
         check(!isset(dashboard($db,'employees',0,false,null,7,['history'=>$id])['profile']),'Private employee history');
         reject(fn()=>$write('1-1',$tasks));
@@ -44,6 +48,7 @@ function testDuties(PDO $db, int $actor): void
         $write('1-1',['delivery'=>['role'=>'Driver','rate'=>'175','basis'=>'day']]);
         $revised = periodProfit($db,$day,$day);
         check($revised['sieving']===$baseline['sieving'] && $revised['stacking']===$baseline['stacking'] && $revised['delivery']===$baseline['delivery']+17500,'Only latest duties expensed');
+        check($revised['salesPay']===$baseline['salesPay'],'Replaced sales duties no longer expensed');
         check($read()['cost_cents']===17500,'Delivery only excludes default pay');
         check(attendanceRegister($db,$day)['production_labour']===$previousProduction,'Exclude delivery from production');
         saveEmployee($db,$actor,['employee_id'=>$id,'version'=>1,'status'=>'active','rate'=>'350']+$profile);
@@ -65,7 +70,7 @@ function testDuties(PDO $db, int $actor): void
         ob_start();
         require __DIR__.'/../views/office/employee-history.php';
         $html = ob_get_clean();
-        foreach (['Earlier entries (4)','Brick stacking','Brick delivery','Sand sieving','R75.00','R395.00','R350.00','Absent'] as $text) {
+        foreach (['Earlier entries (4)','Brick stacking','Brick delivery','Sand sieving','R75.00','Sales','3 sales','R12.50 per sale','R432.50','R350.00','Absent'] as $text) {
             check(str_contains($html,$text),'History missing '.$text);
         }
         check((int)query($db,'SELECT COUNT(*) FROM attendance_duties WHERE employee_id=?',[$id])->fetchColumn()===3,'Duties retained in history');

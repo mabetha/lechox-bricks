@@ -1,7 +1,7 @@
 <?php
 $spending = $data['spending'];
 $spent = array_sum(array_column($spending,'cents'));
-$colours = ['#20558a','#148474','#d88a24','#795ab4','#c45558','#8495a7'];
+$colours = ['#235575','#107b72','#cc9038','#736699','#b85a4c','#8495a7'];
 $share = static function (int $cents) use ($spent): string {
     $percent = 100 * $cents / $spent;
     if ($percent < 0.05) return '<0.1%';
@@ -50,7 +50,7 @@ $share = static function (int $cents) use ($spent): string {
       <ul class="expense-key">
         <?php foreach ($slices as $i=>$item): ?>
           <li>
-            <svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="<?= $colours[$i] ?>"/></svg>
+            <svg width="10" height="10" aria-hidden="true"><rect width="10" height="10" fill="<?= $colours[$i] ?>"/></svg>
             <span><?= e($item['category']) ?></span>
             <strong><?= invoiceRand((int)$item['cents']) ?></strong>
             <span><?= e($share((int)$item['cents'])) ?></span>

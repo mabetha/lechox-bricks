@@ -57,7 +57,7 @@ function productionSeries(PDO $db, int $days, ?string $last=null): array
 
 function periodProfit(PDO $db, string $first, string $last): array
 {
-    $paid = $vat = $count = $stacking = $delivery = $sieving = $idle = 0;
+    $paid = $vat = $count = $stacking = $delivery = $sieving = $salesPay = $idle = 0;
     $sold = $costs = $prior = [];
     $incomplete = false;
     foreach (query($db,'SELECT o.product,i.total_cents,i.vat_cents,i.snapshot FROM paid_invoices i
@@ -79,6 +79,7 @@ function periodProfit(PDO $db, string $first, string $last): array
             $stacking += $row['duties']['stacking']['cost'] ?? 0;
             $delivery += $row['duties']['delivery']['cost'] ?? 0;
             $sieving += $row['duties']['sieving']['cost'] ?? 0;
+            $salesPay += $row['duties']['sales']['cost'] ?? 0;
         }
         // Include known wages even when the register is only partially marked.
         $register['unmarked'] = 0;
@@ -111,8 +112,8 @@ function periodProfit(PDO $db, string $first, string $last): array
     $expense = estimatedSoldCost($sold,$costs);
     $overheads = (int)query($db,'SELECT SUM(amount_cents) FROM yard_expenses
         WHERE overhead=1 AND void_reason IS NULL AND paid_on BETWEEN ? AND ?',[$first,$last])->fetchColumn();
-    $profit = $expense === null ? null : $sales-$expense-$stacking-$delivery-$sieving-$idle-$overheads;
-    return compact('receipts','paid','vat','count','sales','expense','stacking','delivery','sieving','idle','overheads','profit','prior','incomplete');
+    $profit = $expense === null ? null : $sales-$expense-$stacking-$delivery-$sieving-$salesPay-$idle-$overheads;
+    return compact('receipts','paid','vat','count','sales','expense','stacking','delivery','sieving','salesPay','idle','overheads','profit','prior','incomplete');
 }
 
 function estimatedSoldCost(array $sold, array $costs): ?int

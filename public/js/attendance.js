@@ -78,7 +78,7 @@
       rate.previousElementSibling.textContent = maxi ? 'Full pay for 7,000 bricks (R)' : 'Rate (R)';
       qty.parentElement.hidden = qty.disabled = basis.value === 'day' || maxi;
       qty.previousElementSibling.textContent = basis.value === 'unit' ?
-        {production: 'Bricks produced', stacking: 'Bricks stacked', delivery: 'Bricks delivered', sieving: 'Units of sand sieved'}[key] : option.dataset.label;
+        {production: 'Bricks produced', stacking: 'Bricks stacked', delivery: 'Bricks delivered', sieving: 'Units of sand sieved', sales: 'Number of sales'}[key] : option.dataset.label;
       qty.max = option.dataset.max;
       qty.min = qty.step = basis.value === 'hour' ? '0.01' : '1';
       role.setCustomValidity(role.value.trim() ? '' : 'Enter a job role.');

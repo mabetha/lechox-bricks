@@ -1,3 +1,4 @@
+<div class="yard-overview">
 <?php require __DIR__.'/period-filter.php' ?>
 <div class="columns kpis">
   <?php foreach ([
@@ -12,7 +13,6 @@
     </a>
   <?php endforeach ?>
 </div>
-<?php if ($manager) require __DIR__.'/overview-expenses.php' ?>
 <?php require __DIR__.'/overview-charts.php' ?>
 <div class="inventory-grid">
   <div>
@@ -27,3 +27,4 @@
   <a href="?page=history">All activity <?php icon('arrow') ?></a>
 </div>
 <?php require __DIR__.'/history.php' ?>
+</div>

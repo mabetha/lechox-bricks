@@ -21,12 +21,14 @@ $work = static function (array $entry) use ($money): void {
         $basis = $duty['basis'];
         $quantity = amount($duty['quantity']);
         $units = match ($basis) {
-            'maxi'=>number_format((int)$quantity).' Maxi Bricks', 'day'=>'1 day', 'hour'=>$quantity.' hours', 'unit'=>$quantity.' units',
+            'maxi'=>number_format((int)$quantity).' Maxi Bricks', 'day'=>'1 day', 'hour'=>$quantity.' hours', 'unit'=>$quantity.($key === 'sales' ? ($quantity === '1' ? ' sale' : ' sales') : ' units'),
             'week','month'=>$quantity.' paid days',
         };
 ?>
     <div><strong><?= e(WORK_DUTIES[$key]) ?></strong> · <?= e($duty['role']) ?> · <?= $money($duty['cost']) ?>
-      <small><?= e($units) ?> · R<?= e($duty['rate']) ?> per <?= $basis === 'maxi' ? number_format(MAXI_TARGET).' bricks (≈ R'.number_format($duty['rate']/MAXI_TARGET,6).' each)' : ($key === 'sieving' && $basis === 'unit' ? 'unit sieved' : e(strtolower(PAY_PERIODS[$basis]))) ?></small>
+      <small><?= e($units) ?> · R<?= e($duty['rate']) ?> per <?= $basis === 'maxi' ? number_format(MAXI_TARGET).' bricks (≈ R'.number_format($duty['rate']/MAXI_TARGET,6).' each)' : match ([$key,$basis]) {
+          ['sieving','unit']=>'unit sieved', ['sales','unit']=>'sale', default=>e(strtolower(PAY_PERIODS[$basis]))
+      } ?></small>
     </div>
 <?php endforeach;
 };

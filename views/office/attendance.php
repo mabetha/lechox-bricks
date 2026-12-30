@@ -1,7 +1,7 @@
 <?php $size = count($data['roster']); $today = date('Y-m-d') ?>
 <link rel="stylesheet" href="/css/form-dialog.css">
 <link rel="stylesheet" href="/css/attendance.css?v=2">
-<script defer src="/js/attendance.js?v=5"></script>
+<script defer src="/js/attendance.js?v=6"></script>
 <div class="attendance-tools">
   <form class="inline" method="get">
     <input type="hidden" name="page" value="attendance">
@@ -39,7 +39,7 @@
 <div class="attendance-search" <?= !$size ? 'hidden' : '' ?>>
   <input type="search" id="attendance-search" aria-label="Search employees" placeholder="Search by name, duty, role or number">
   <button type="button" id="attendance-clear" hidden>Clear filters</button>
-  <small>Default shifts count as production. Use Set duties to record stacking, delivery or sand sieving separately.</small>
+  <small>Default shifts count as production. Use Set duties to record stacking, delivery, sand sieving or sales separately.</small>
 </div>
 <section class="maxi-pay">
   <strong>Maxi Brick piece pay · <?= number_format($data['maxiUnits']) ?> / <?= number_format(MAXI_TARGET) ?> bricks</strong>
@@ -138,7 +138,7 @@
               <label><span>Rate (R)</span><input data-rate type="number" step="0.01" min="0.01" max="999999.99" required></label>
               <label>Pay per<select>
                 <?php foreach (PAY_PERIODS as $basis=>$label): ?>
-                  <option value="<?= $basis ?>" data-label="<?= e(ATTENDANCE_INPUTS[$basis][0] ?? '') ?>" data-max="<?= ATTENDANCE_INPUTS[$basis][1] ?? 1 ?>"><?= $basis === 'unit' ? ($key === 'sieving' ? 'Unit sieved' : 'Brick') : e($label) ?></option>
+                  <option value="<?= $basis ?>" data-label="<?= e(ATTENDANCE_INPUTS[$basis][0] ?? '') ?>" data-max="<?= ATTENDANCE_INPUTS[$basis][1] ?? 1 ?>"><?= $basis === 'unit' ? match ($key) { 'sieving'=>'Unit sieved', 'sales'=>'Sale', default=>'Brick' } : e($label) ?></option>
                 <?php endforeach ?>
                 <?php if ($key === 'production'): ?>
                   <option value="maxi" <?= !$data['maxiUnits'] ? 'disabled' : '' ?>>Maxi Brick piece pay</option>

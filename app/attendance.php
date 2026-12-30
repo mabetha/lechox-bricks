@@ -6,7 +6,7 @@ const ATTENDANCE_INPUTS = [
     'week'=>['Paid days in week',7], 'month'=>['Paid days in month',31],
 ];
 
-const WORK_DUTIES = ['production'=>'Production', 'stacking'=>'Brick stacking', 'delivery'=>'Brick delivery', 'sieving'=>'Sand sieving'];
+const WORK_DUTIES = ['production'=>'Production', 'stacking'=>'Brick stacking', 'delivery'=>'Brick delivery', 'sieving'=>'Sand sieving', 'sales'=>'Sales'];
 
 const MAXI_TARGET = 7000;
 
