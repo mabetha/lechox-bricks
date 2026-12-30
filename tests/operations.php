@@ -166,13 +166,13 @@ foreach ([$admin,$managerUser,$supervisor] as $user) {
     check(isset($routes['expenses']) === $manager, 'Expense menu permissions');
     check(isset($routes['profit']) === $manager, 'Profit menu permissions');
     if (!$manager) check(dashboard($db,'profit',0,false)===[], 'Restricted profit data');
-    foreach ($routes as $page=>$title) {
+    foreach ($routes as $page=>$expectedTitle) {
         $pages = $routes;
         $data = dashboard($db,$page,0,$manager);
         ob_start();
         require "$root/views/office/layout.php";
         $html = ob_get_clean();
-        check(str_contains($html,'<h1>'.e($title).'</h1>'),'Missing view');
+        check(str_contains($html,'<h1>'.e($expectedTitle).'</h1>'),"Missing view $page");
         check(substr_count($html,'aria-current="page"')===1,'One active menu link');
         check(substr_count($html,'<details class="nav-group"')===count($navigation),'Only accessible submenu groups');
         check(substr_count($html,'class="nav-group" open')===1 && str_contains($html,'id="sidebar-toggle"'),'Current submenu and sidebar control');
